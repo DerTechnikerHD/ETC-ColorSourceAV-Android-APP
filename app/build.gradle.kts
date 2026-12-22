@@ -1,6 +1,13 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
+}
+
+// Signaturschlüssel: liegt außerhalb des Projekts, Pfad mit -PsigningFile=… angeben
+val signing = Properties().apply {
+    providers.gradleProperty("signingFile").orNull?.let { file(it).inputStream().use(::load) }
 }
 
 android {
@@ -13,13 +20,21 @@ android {
         versionCode = 1
         versionName = "0.1.0"
     }
+    signingConfigs {
+        if (!signing.isEmpty) create("release") {
+            storeFile = file(signing.getProperty("storeFile"))
+            storePassword = signing.getProperty("storePassword")
+            keyAlias = signing.getProperty("keyAlias")
+            keyPassword = signing.getProperty("storePassword")
+        }
+    }
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
-            // Reicht zum direkten Installieren. Vor einer Veröffentlichung eigenen Schlüssel anlegen.
-            signingConfig = signingConfigs.getByName("debug")
+            // Ohne eigenen Schlüssel mit dem Testschlüssel, das reicht zum direkten Installieren
+            signingConfig = signingConfigs.getByName(if (signing.isEmpty) "debug" else "release")
         }
     }
     buildFeatures { compose = true }

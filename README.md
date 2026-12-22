@@ -24,6 +24,9 @@ Benötigt Java 17 und das Android-SDK (Plattform 36), Pfad in `local.properties`
 ./gradlew -Dshots=/tmp/shots :app:testDebugUnitTest   # dazu Bilder aller Seiten
 ```
 
+Mit eigenem Signaturschlüssel: `-PsigningFile=/pfad/keystore.properties` anhängen
+(Einträge `storeFile`, `storePassword`, `keyAlias`).
+
 ## Lizenz
 
 MIT, siehe `LICENSE`. Die Schrift Montserrat steht unter der SIL Open Font License, siehe `licenses/`.
