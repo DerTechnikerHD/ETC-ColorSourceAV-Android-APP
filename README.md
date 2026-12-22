@@ -1,9 +1,23 @@
 # ETC ColorSource AV Remote (Android)
 
+Android-Fernbedienung für die Lichtkonsole ETC ColorSource AV, für Handy und Tablet ab Android 8.
+
+![Pan und Tilt mit zwei Drehrädern, im Querformat und im Hochformat](docs/bilder/titel.png)
+
 > **Ungetestete Vorabversion.** Die App lief noch nie an einer echten Konsole, nur mit
 > einer nachgestellten. Bitte nicht in einer Vorstellung einsetzen.
 
-Android-Fernbedienung für die Lichtkonsole ETC ColorSource AV, für Handy und Tablet ab Android 8.
+## Moving Heads mit beiden Daumen
+
+Scheinwerfer antippen, „Position“ wählen und drehen: links Pan, rechts Tilt, beides
+gleichzeitig. Im Querformat liegen die Räder an den Rändern, dazwischen lässt sich weiter
+auswählen.
+
+## Alles Wichtige in der Hand
+
+| Kanäle | Farbe | Playbacks | Cues |
+|:---:|:---:|:---:|:---:|
+| <img src="docs/bilder/kanaele.png" width="200" alt="Kanäle auswählen und Helligkeit regeln"> | <img src="docs/bilder/farbe.png" width="200" alt="Farbton und Sättigung einstellen"> | <img src="docs/bilder/playbacks.png" width="200" alt="Playbacks starten"> | <img src="docs/bilder/cues.png" width="200" alt="Cue-Liste mit GO, Zurück und Pause"> |
 
 - Kanäle und Bühnenplan antippen, dann Helligkeit, Farbe und Position regeln
 - Pan und Tilt mit zwei Drehrädern, eins je Daumen; im Querformat liegen sie an den Rändern
@@ -13,6 +27,14 @@ Android-Fernbedienung für die Lichtkonsole ETC ColorSource AV, für Handy und T
 - Findet die Konsole selbst im WLAN
 - Hält die Verbindung auch minimiert, bis man sie trennt oder die App schließt
 - Demo-Modus zum Ausprobieren ohne Konsole
+
+Die Bilder zeigen den Demo-Modus.
+
+## Installieren
+
+App-Dateien (APK) stehen unter
+[Releases](https://github.com/DerTechnikerHD/ETC-ColorSourceAV-Android-APP/releases), sobald eine
+Version dort veröffentlicht ist. Ohne Konsole hilft „Demo ohne Konsole“ zum Ausprobieren.
 
 Inoffizielles Projekt, nicht von ETC. Passend dazu gibt es eine
 [Fernbedienung mit eigenem Display](https://github.com/DerTechnikerHD/ETC-ColorSourceAV-Remote).
