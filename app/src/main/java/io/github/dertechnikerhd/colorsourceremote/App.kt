@@ -5,7 +5,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -31,11 +32,16 @@ private val Tab.label
 
 @Composable
 fun RemoteApp(state: RemoteState, actions: RemoteActions) {
+    var control by rememberSaveable { mutableStateOf(Control.Level) }
+    var speed by rememberSaveable { mutableStateOf(Speed.Normal) }
+    val regler = Regler(control, { control = it }, speed, { speed = it })
     BoxWithConstraints(Modifier.fillMaxSize().background(Pult.Surface).safeDrawingPadding()) {
         // Quer oder Tablet: Navigation an die Seite, Regler neben das Raster
         val wide = maxWidth >= 600.dp
+        // Pan und Tilt brauchen beide Ränder für die Daumen, die Navigation macht so lange Platz
+        val aiming = wide && control == Control.Position && state.connected && (state.tab == Tab.Channels || state.tab == Tab.Stage)
         if (wide) Row(Modifier.fillMaxSize()) {
-            Column(Modifier.width(92.dp).fillMaxHeight(), Arrangement.SpaceEvenly) {
+            if (!aiming) Column(Modifier.width(92.dp).fillMaxHeight(), Arrangement.SpaceEvenly) {
                 Tab.entries.forEach { NavItem(it, state.tab == it, side = true, Modifier.weight(1f).fillMaxWidth()) { actions.open(it) } }
             }
             Column(Modifier.weight(1f)) {
@@ -43,14 +49,16 @@ fun RemoteApp(state: RemoteState, actions: RemoteActions) {
                     ShowName(state, Modifier.weight(1f))
                     MasterKeys(state, actions, Modifier.width(100.dp))
                 }
-                Page(state, actions, wide = true, Modifier.weight(1f))
+                if (aiming) Box(Modifier.weight(1f).fillMaxWidth().background(Pult.Housing)) {
+                    AimScreen(state, actions, speed, { speed = it }) { control = Control.Level }
+                } else Page(state, actions, wide = true, regler, Modifier.weight(1f))
             }
         } else Column(Modifier.fillMaxSize()) {
             ShowName(state, Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp))
             Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 8.dp), Arrangement.spacedBy(6.dp)) {
                 MasterKeys(state, actions, Modifier.weight(1f))
             }
-            Page(state, actions, wide = false, Modifier.weight(1f))
+            Page(state, actions, wide = false, regler, Modifier.weight(1f))
             Row(Modifier.fillMaxWidth().height(64.dp)) {
                 Tab.entries.forEach { NavItem(it, state.tab == it, side = false, Modifier.weight(1f).fillMaxHeight()) { actions.open(it) } }
             }
@@ -59,13 +67,13 @@ fun RemoteApp(state: RemoteState, actions: RemoteActions) {
 }
 
 @Composable
-private fun Page(state: RemoteState, actions: RemoteActions, wide: Boolean, modifier: Modifier) {
+private fun Page(state: RemoteState, actions: RemoteActions, wide: Boolean, regler: Regler, modifier: Modifier) {
     Box(modifier.fillMaxWidth().background(Pult.Housing)) {
         when {
             state.tab == Tab.Console -> ConsoleScreen(state, actions)
             !state.connected -> Offline(state, actions)
-            state.tab == Tab.Channels -> ChannelsScreen(state, actions, wide)
-            state.tab == Tab.Stage -> StageScreen(state, actions, wide)
+            state.tab == Tab.Channels -> ChannelsScreen(state, actions, wide, regler)
+            state.tab == Tab.Stage -> StageScreen(state, actions, wide, regler)
             state.tab == Tab.Playbacks -> PlaybacksScreen(state, actions)
             else -> CuesScreen(state, actions)
         }

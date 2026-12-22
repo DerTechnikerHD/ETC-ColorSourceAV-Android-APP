@@ -6,9 +6,12 @@
 Android-Fernbedienung für die Lichtkonsole ETC ColorSource AV, für Handy und Tablet ab Android 8.
 
 - Kanäle und Bühnenplan antippen, dann Helligkeit, Farbe und Position regeln
+- Pan und Tilt mit zwei Drehrädern, eins je Daumen; im Querformat liegen sie an den Rändern
+- Hoch- und Querformat auf allen Seiten
 - Cues mit GO, Zurück und Pause, Playbacks starten
 - Blackout, Ton aus, Video aus, Medien-Pause
 - Findet die Konsole selbst im WLAN
+- Hält die Verbindung auch minimiert, bis man sie trennt oder die App schließt
 - Demo-Modus zum Ausprobieren ohne Konsole
 
 Inoffizielles Projekt, nicht von ETC. Passend dazu gibt es eine

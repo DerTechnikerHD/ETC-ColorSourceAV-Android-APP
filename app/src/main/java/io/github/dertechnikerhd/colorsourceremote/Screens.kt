@@ -3,7 +3,6 @@ package io.github.dertechnikerhd.colorsourceremote
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
@@ -74,6 +73,7 @@ fun Offline(state: RemoteState, actions: RemoteActions) {
                 state.ownIp == null -> "Verbinde das Handy zuerst mit dem WLAN der Konsole."
                 state.searching -> "Suche die Konsole im WLAN …"
                 state.host.isEmpty() -> "Noch keine Konsole verbunden."
+                state.connecting -> "Verbinde mit ${state.host} …"
                 else -> "Keine Antwort von ${state.host}. Ist die Konsole an?"
             },
             style = MaterialTheme.typography.titleMedium, color = Pult.Text, textAlign = TextAlign.Center,
@@ -86,10 +86,14 @@ fun Offline(state: RemoteState, actions: RemoteActions) {
 // ── Kanäle ───────────────────────────────────────────────────
 
 @Composable
-fun ChannelsScreen(state: RemoteState, actions: RemoteActions, wide: Boolean) = WithControls(state, actions, wide) { modifier ->
+fun ChannelsScreen(state: RemoteState, actions: RemoteActions, wide: Boolean, regler: Regler) =
+    WithControls(state, actions, wide, regler) { ChannelGrid(state, actions, wide, it) }
+
+@Composable
+fun ChannelGrid(state: RemoteState, actions: RemoteActions, wide: Boolean, modifier: Modifier) {
     val models = remember(state.patch) { state.patch.associate { it.channel to it.model } }
     val shown = if (models.isEmpty()) state.channels else state.channels.filter { it.number in models }
-    if (shown.isEmpty()) return@WithControls Hint("Der Patch der Konsole ist leer.", modifier)
+    if (shown.isEmpty()) return Hint("Der Patch der Konsole ist leer.", modifier)
     BoxWithConstraints(modifier) {
     val roomy = wide && maxHeight >= 500.dp   // Tablet
     LazyVerticalGrid(
@@ -131,32 +135,36 @@ private fun ChannelTile(ch: Channel, model: String, height: Dp, onClick: () -> U
 
 /** Inhalt plus Regler: unten am Handy, rechts auf breiten Schirmen. */
 @Composable
-private fun WithControls(state: RemoteState, actions: RemoteActions, wide: Boolean, content: @Composable (Modifier) -> Unit) {
+private fun WithControls(state: RemoteState, actions: RemoteActions, wide: Boolean, regler: Regler, content: @Composable (Modifier) -> Unit) {
     if (wide) Row(Modifier.fillMaxSize()) {
         content(Modifier.weight(1f).fillMaxHeight())
-        Controls(state, actions, Modifier.width(300.dp).fillMaxHeight().background(Pult.Surface).verticalScroll(rememberScrollState()))
+        Controls(state, actions, regler, Modifier.width(300.dp).fillMaxHeight().background(Pult.Surface).verticalScroll(rememberScrollState()))
     } else Column(Modifier.fillMaxSize()) {
         content(Modifier.weight(1f).fillMaxWidth())
-        Controls(state, actions, Modifier.fillMaxWidth().background(Pult.Surface))
+        Controls(state, actions, regler, Modifier.fillMaxWidth().background(Pult.Surface))
     }
 }
 
-private enum class Control(val label: String) { Level("Helligkeit"), Colour("Farbe"), Position("Position") }
+enum class Control(val label: String) { Level("Helligkeit"), Colour("Farbe"), Position("Position") }
+
+/** Was gerade geregelt wird. Liegt über den Seiten, damit es das Drehen des Handys übersteht. */
+data class Regler(val control: Control, val onControl: (Control) -> Unit, val speed: Speed, val onSpeed: (Speed) -> Unit)
+
+fun selectionText(selected: List<Channel>) = when (selected.size) {
+    0 -> "Kanal antippen"
+    in 1..4 -> (if (selected.size == 1) "Kanal " else "Kanäle ") + selected.joinToString(", ") { "${it.number}" }
+    else -> "${selected.size} Kanäle"
+}
 
 @Composable
-private fun Controls(state: RemoteState, actions: RemoteActions, modifier: Modifier) {
+private fun Controls(state: RemoteState, actions: RemoteActions, regler: Regler, modifier: Modifier) {
     val selected = state.selected
     val movers = remember(state.patch) { state.patch.filter { it.moves }.map { it.channel }.toSet() }
-    var control by rememberSaveable { mutableStateOf(Control.Level) }
 
     Column(modifier.padding(10.dp), Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
-                when (selected.size) {
-                    0 -> "Kanal antippen"
-                    in 1..4 -> (if (selected.size == 1) "Kanal " else "Kanäle ") + selected.joinToString(", ") { "${it.number}" }
-                    else -> "${selected.size} Kanäle"
-                },
+                selectionText(selected),
                 Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, color = if (selected.isEmpty()) Pult.TextDim else Pult.Amber, maxLines = 1,
             )
             if (selected.isEmpty()) {
@@ -167,14 +175,14 @@ private fun Controls(state: RemoteState, actions: RemoteActions, modifier: Modif
         if (selected.isEmpty()) return@Column
 
         val choices = Control.entries.filter { it != Control.Position || selected.any { c -> c.number in movers } }
-        val current = if (control in choices) control else Control.Level
+        val current = if (regler.control in choices) regler.control else Control.Level
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            choices.forEach { c -> Key(c.label, { control = c }, Modifier.weight(1f), active = c == current, style = MaterialTheme.typography.bodyMedium) }
+            choices.forEach { c -> Key(c.label, { regler.onControl(c) }, Modifier.weight(1f), active = c == current, style = MaterialTheme.typography.bodyMedium) }
         }
         when (current) {
             Control.Level -> LevelControl(selected, actions)
             Control.Colour -> ColourControl(selected, actions)
-            Control.Position -> PositionPad(actions)
+            Control.Position -> WheelPair(regler.speed, regler.onSpeed, actions)
         }
     }
 }
@@ -234,28 +242,6 @@ private fun ColourControl(selected: List<Channel>, actions: RemoteActions) {
     Fader("Sättigung", sat, Brush.horizontalGradient(listOf(Color.White, Color.hsv(hue.coerceIn(0f, 359f), 1f, 1f))), Color.White, fill = false) { sat = it; set() }
 }
 
-/** Wie ein Touchpad: ziehen bewegt den Scheinwerfer, die Lage des Fingers ist egal. */
-@Composable
-private fun PositionPad(actions: RemoteActions) {
-    Box(
-        Modifier
-            .fillMaxWidth().height(150.dp).clip(KeyShape).background(Pult.Housing).border(1.dp, Pult.LineStrong, KeyShape)
-            .pointerInput(Unit) {
-                val step = 6.dp.toPx()
-                var x = 0f
-                var y = 0f
-                detectDragGestures { p, d ->
-                    p.consume()
-                    x += d.x; y += d.y
-                    val pan = (x / step).toInt()
-                    val tilt = (-y / step).toInt()
-                    if (pan != 0 || tilt != 0) { x -= pan * step; y += tilt * step; actions.move(pan, tilt) }
-                }
-            },
-        Alignment.Center,
-    ) { Text("Ziehen, um den Scheinwerfer zu bewegen", Modifier.padding(16.dp), textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyMedium, color = Pult.TextDim) }
-}
-
 @Composable
 private fun Hint(text: String, modifier: Modifier = Modifier.fillMaxSize()) = Box(modifier.padding(24.dp), Alignment.Center) {
     Text(text, style = MaterialTheme.typography.titleMedium, color = Pult.TextDim, textAlign = TextAlign.Center)
@@ -264,7 +250,7 @@ private fun Hint(text: String, modifier: Modifier = Modifier.fillMaxSize()) = Bo
 // ── Bühne ────────────────────────────────────────────────────
 
 @Composable
-fun StageScreen(state: RemoteState, actions: RemoteActions, wide: Boolean) {
+fun StageScreen(state: RemoteState, actions: RemoteActions, wide: Boolean, regler: Regler) {
     var list by rememberSaveable { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.padding(8.dp), Arrangement.spacedBy(6.dp)) {
@@ -273,12 +259,12 @@ fun StageScreen(state: RemoteState, actions: RemoteActions, wide: Boolean) {
         }
         if (state.patch.isEmpty()) Hint("Der Patch der Konsole ist leer.")
         else if (list) PatchList(state.patch)
-        else WithControls(state, actions, wide) { StagePlan(state, actions, it) }
+        else WithControls(state, actions, wide, regler) { StagePlan(state, actions, it) }
     }
 }
 
 @Composable
-private fun StagePlan(state: RemoteState, actions: RemoteActions, modifier: Modifier) {
+fun StagePlan(state: RemoteState, actions: RemoteActions, modifier: Modifier) {
     val channels = remember(state.channels) { state.channels.associateBy { it.number } }
     BoxWithConstraints(modifier.padding(8.dp)) {
         val icon = if (maxWidth < 440.dp) 42.dp else 56.dp

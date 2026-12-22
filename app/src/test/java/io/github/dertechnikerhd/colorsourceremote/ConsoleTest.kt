@@ -54,14 +54,40 @@ class ConsoleTest {
             waitFor("Helligkeit") { m.state.value.selected.all { it.level == 80 } }
             assertTrue("alte Reglerwerte werden übersprungen", demo.log.count { it.startsWith("cs/chan/at") } < 40)
             m.move(3, 0); m.move(2, -1)
-            waitFor("Position") { demo.log.any { "tilt" in it } }
-            assertEquals(5, demo.log.filter { "pan" in it }.sumOf { it.substringAfterLast('/').toInt() })
+            waitFor("Position") {
+                val sent = demo.log.toList()
+                sent.any { "tilt" in it } && sent.filter { "pan" in it }.sumOf { it.substringAfterLast('/').toInt() } == 5
+            }
             assertTrue("cs/param/tilt/wheel/-1" in demo.log)
             m.open(Tab.Cues)
             m.send("cs/playback/go")
             waitFor("GO") { m.state.value.status.activeCue == "4" && m.state.value.cues.isNotEmpty() }
             m.stop()
         }
+    }
+
+    @Test fun `Pan und Tilt laufen gleichzeitig`() {
+        val demo = DemoConsole()
+        // Langsame Leitung: Beim Drehen kommt Pan schneller nach, als gesendet wird
+        FakeServer { if ("param" in it) Thread.sleep(30); demo.handle(it) }.use { server ->
+            val m = model()
+            m.start()
+            m.connect("127.0.0.1", server.port)
+            waitFor("Verbindung") { m.state.value.connected }
+            var turns = 0
+            waitFor("beide Achsen") { m.move(1, 1); turns++; demo.log.toList().count { "tilt" in it } >= 5 }
+            val axes = demo.log.toList().filter { "param" in it }.map { "tilt" in it }
+            assertTrue("streng abwechselnd: $axes", axes.zipWithNext().all { (a, b) -> a != b })
+            fun sum(axis: String) = demo.log.toList().filter { "/$axis/" in it }.sumOf { it.substringAfterLast('/').toInt() }
+            waitFor("nichts verloren") { sum("pan") == turns && sum("tilt") == turns }
+            m.stop()
+        }
+    }
+
+    @Test fun `Drehwinkel springt nicht an der Nahtstelle`() {
+        assertEquals(10f, turn(175f, -175f), .01f)
+        assertEquals(-10f, turn(-175f, 175f), .01f)
+        assertEquals(20f, turn(-10f, 10f), .01f)
     }
 
     @Test fun `Ohne Verbindung wird kein Befehl aufgehoben`() {
@@ -90,6 +116,61 @@ class ConsoleTest {
         m.demo(false)
         waitFor("Ende") { !m.state.value.connected && m.state.value.channels.isEmpty() }
         m.stop()
+    }
+
+    @Test fun `Minimiert bleibt die Verbindung, danach geht es sofort weiter`() {
+        val demo = DemoConsole()
+        val asked = java.util.Collections.synchronizedList(mutableListOf<String>())
+        FakeServer { asked += it; demo.handle(it) }.use { server ->
+            val m = model()
+            m.start()
+            m.connect("127.0.0.1", server.port)
+            waitFor("Kanäle") { m.state.value.connected && m.state.value.channels.size == 24 }
+            m.hide()
+            Thread.sleep(300); asked.clear()
+            waitFor("Status im Hintergrund", 15) { asked.count { "status" in it } >= 2 }
+            assertTrue("im Hintergrund nur der Status", asked.all { "status" in it })
+            assertTrue(m.state.value.connected)
+            asked.clear()
+            m.start()
+            waitFor("Kanäle nach Rückkehr", 2) { asked.any { "channels" in it } }
+            assertTrue(m.state.value.connected)
+            m.stop()
+            Thread.sleep(300); asked.clear()
+            Thread.sleep(500); shadowOf(Looper.getMainLooper()).idle()
+            assertTrue("nach dem Trennen ist Ruhe", asked.isEmpty() && !m.state.value.connected)
+        }
+    }
+
+    @Test fun `Eine verlorene Antwort trennt nicht`() {
+        val demo = DemoConsole()
+        var drop = 0
+        FakeServer { if ("status" in it && drop > 0) { drop--; null } else demo.handle(it) }.use { server ->
+            val m = model()
+            m.start()
+            m.connect("127.0.0.1", server.port)
+            waitFor("Verbindung") { m.state.value.connected }
+            drop = 1
+            waitFor("Aussetzer") { assertTrue(m.state.value.connected); drop == 0 }
+            repeat(50) { Thread.sleep(10); shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(10)); assertTrue(m.state.value.connected) }
+            m.stop()
+        }
+    }
+
+    @Test fun `Dienst zeigt den Hinweis und beendet auf Wunsch`() {
+        var ended = false
+        ConnectionService.onEnd = { ended = true }
+        val c = org.robolectric.Robolectric.buildService(ConnectionService::class.java).create().startCommand(0, 1)
+        val note = shadowOf(c.get()).lastForegroundNotification
+        assertEquals("Trennen", note.actions.single().title.toString())
+        c.get().onStartCommand(android.content.Intent().setAction(ConnectionService.END), 0, 2)
+        assertTrue(ended && shadowOf(c.get()).isStoppedBySelf)
+        ConnectionService.onEnd = null
+    }
+
+    @Test fun `App startet, minimiert und kommt zurueck`() {
+        val a = org.robolectric.Robolectric.buildActivity(MainActivity::class.java).setup()
+        a.pause().stop().restart().start().resume().pause().stop().destroy()
     }
 
     @Test fun `Kaputte Antworten stuerzen nicht ab`() {

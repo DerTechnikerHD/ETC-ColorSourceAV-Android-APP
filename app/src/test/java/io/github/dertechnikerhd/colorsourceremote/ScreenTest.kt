@@ -3,11 +3,21 @@ package io.github.dertechnikerhd.colorsourceremote
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.geometry.Offset
 import java.io.File
+import kotlin.math.cos
+import kotlin.math.sin
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -53,6 +63,26 @@ class ScreenTest {
         File(dir, "$name.png").outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
+    /** Beide Räder gleichzeitig eine Vierteldrehung: Pan im Uhrzeigersinn, Tilt dagegen. */
+    private fun bothThumbs() {
+        demo.log.clear()
+        val pan = rule.onNodeWithContentDescription("Pan-Rad").fetchSemanticsNode().boundsInRoot
+        val tilt = rule.onNodeWithContentDescription("Tilt-Rad").fetchSemanticsNode().boundsInRoot
+        val r = pan.width * .35f
+        fun on(c: Offset, deg: Int) = c + Offset(cos(Math.toRadians(deg.toDouble())).toFloat(), sin(Math.toRadians(deg.toDouble())).toFloat()) * r
+        rule.onRoot().performTouchInput {
+            down(0, on(pan.center, 135)); down(1, on(tilt.center, 45))
+            for (d in 5..90 step 5) { updatePointerTo(0, on(pan.center, 135 + d)); updatePointerTo(1, on(tilt.center, 45 - d)); move() }
+            up(0); up(1)
+        }
+        rule.waitForIdle()
+        val moves = demo.log.filter { it.startsWith("move ") }.map { m -> m.split(' ').drop(1).map(String::toInt) }
+        // Normal: 96 Schritte je Umdrehung, also 24 für ein Viertel
+        assertEquals(24.0, moves.sumOf { it[0] }.toDouble(), 1.0)
+        assertEquals(-24.0, moves.sumOf { it[1] }.toDouble(), 1.0)
+        assertTrue("greifen ineinander", moves.indexOfFirst { it[1] != 0 } < moves.indexOfLast { it[0] != 0 })
+    }
+
     private fun tour(prefix: String) {
         refresh()
         rule.setContent { RemoteTheme { RemoteApp(state.value, actions) } }
@@ -68,9 +98,13 @@ class ScreenTest {
         assertTrue(demo.log.any { it.startsWith("cs/color/hs/2") })
         shot("${prefix}3_farbe")
         rule.onNodeWithText("Position").performClick()
-        rule.onNodeWithText("Ziehen, um", substring = true).performTouchInput { swipeRight() }
-        assertTrue(demo.log.any { it.startsWith("move ") })
+        bothThumbs()
         shot("${prefix}4_position")
+        if (prefix != "handy") {
+            rule.onNodeWithText("Playbacks").assertDoesNotExist()   // Navigation macht den Daumen Platz
+            rule.onNodeWithText("Blackout").assertIsDisplayed()
+            rule.onNodeWithText("Fertig").performClick()
+        }
         rule.onNodeWithText("Auswahl aufheben").performClick()
         rule.onNodeWithText("Bühne").performClick(); shot("${prefix}5_buehne")
         rule.onNodeWithText("Patch-Liste").performClick(); shot("${prefix}6_patch")
@@ -93,11 +127,44 @@ class ScreenTest {
     @Test @Config(qualifiers = "w1100dp-h700dp-mdpi") fun tablet() = tour("tablet")
     @Test @Config(qualifiers = "w800dp-h380dp-xhdpi") fun quer() = tour("quer")
 
+    @Test @Config(qualifiers = "w640dp-h340dp-xhdpi", fontScale = 1.3f) fun `klein quer`() {
+        refresh()
+        demo.handle("cs/chan/select/4"); refresh()
+        rule.setContent { RemoteTheme { RemoteApp(state.value, actions) } }
+        rule.onNodeWithText("Position").performClick()
+        shot("kleinquer_position")
+        bothThumbs()
+        // Ohne Pan/Tilt sind die Räder aus
+        demo.handle("cs/chan/select/1"); refresh()
+        rule.onNodeWithText("Ohne Pan und Tilt").assertIsDisplayed()
+        demo.log.clear()
+        rule.onNodeWithContentDescription("Pan-Rad").performTouchInput { swipe(percentOffset(.2f, .5f), percentOffset(.5f, .1f)) }
+        assertTrue(demo.log.none { it.startsWith("move") })
+        // Zurück beendet nur die Räder
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        rule.onNodeWithText("Playbacks").assertIsDisplayed()
+    }
+
+    @Test fun `Drehen des Handys behaelt Position und Auswahl`() {
+        demo.handle("cs/chan/select/4"); refresh()
+        val wide = mutableStateOf(false)
+        rule.setContent { RemoteTheme { Box(if (wide.value) Modifier.requiredSize(800.dp, 380.dp) else Modifier.fillMaxSize()) { RemoteApp(state.value, actions) } } }
+        rule.onNodeWithText("Position").performClick()
+        rule.onNodeWithText("Fein").performClick()
+        wide.value = true
+        rule.onNodeWithText("Fertig").assertExists()
+        rule.onNodeWithContentDescription("Tilt-Rad").assertExists()
+        rule.onNodeWithText("Fein").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "an"))
+    }
+
     @Test @Config(qualifiers = "w340dp-h640dp-xhdpi", fontScale = 1.3f) fun klein() {
         refresh()
         demo.handle("cs/chan/select/4"); refresh()
         rule.setContent { RemoteTheme { RemoteApp(state.value, actions) } }
         shot("klein_kanaele")
+        rule.onNodeWithText("Position").performClick()
+        bothThumbs()
+        shot("klein_position")
         state.value = RemoteState(ownIp = "192.168.4.7", host = "192.168.4.20")
         shot("klein_offline")
         rule.onNodeWithText("Demo ohne Konsole").performClick()

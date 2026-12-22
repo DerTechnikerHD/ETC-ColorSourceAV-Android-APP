@@ -2,6 +2,7 @@ package io.github.dertechnikerhd.colorsourceremote
 
 import android.app.Application
 import android.content.Context
+import android.os.SystemClock
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
@@ -36,6 +37,9 @@ data class RemoteState(
     val selected get() = channels.filter { it.selected }
 }
 
+/** Minimiert und so lange keine Antwort: aufgeben, um den Akku zu schonen. */
+private const val GIVE_UP_MS = 10 * 60_000L
+
 private fun signed(n: Int) = if (n > 0) "+$n" else "$n"
 
 interface RemoteActions {
@@ -66,13 +70,20 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app), RemoteActions {
     private val queue = ArrayDeque<Pair<String?, String>>()
     private var pan = 0
     private var tilt = 0
+    private var tiltNext = false   // abwechselnd, sonst wartet Tilt, solange Pan gedreht wird
     private val wake = Mailbox<Unit>(Mailbox.CONFLATED)
 
-    /** Läuft nur, solange die App sichtbar ist. */
+    private var visible = false
+    private var lastAnswer = 0L
+
+    /** App ist sichtbar. */
     fun start() {
-        if (jobs.isNotEmpty()) return
-        tracker.start()
+        visible = true
         checkNow = true
+        lastAnswer = SystemClock.elapsedRealtime()
+        if (jobs.isNotEmpty()) return
+        _state.update { it.copy(connecting = it.host.isNotEmpty() && !it.demo) }
+        tracker.start()
         jobs = listOf(
             viewModelScope.launch { pollStatus() },
             viewModelScope.launch { pollView() },
@@ -82,12 +93,23 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app), RemoteActions {
         )
     }
 
+    /** App ist minimiert: Eine bestehende Verbindung bleibt, sonst gibt es nichts zu halten. */
+    fun hide() {
+        visible = false
+        clearQueue()
+        val s = _state.value
+        if (!s.connected || s.demo) stop()
+    }
+
+    private fun clearQueue() = synchronized(lock) { queue.clear(); pan = 0; tilt = 0 }
+
     fun stop() {
+        ConnectionService.stop(getApplication())
         jobs.forEach { it.cancel() }
         jobs = emptyList()
         tracker.stop()
-        synchronized(lock) { queue.clear(); pan = 0; tilt = 0 }
-        _state.update { it.copy(searching = false) }
+        clearQueue()
+        _state.update { it.copy(searching = false, connected = false, connecting = false) }
     }
 
     override fun onCleared() = stop()
@@ -98,6 +120,7 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app), RemoteActions {
     }
 
     private suspend fun pollStatus() {
+        var misses = 0
         while (true) {
             checkNow = false
             val before = _state.value
@@ -105,11 +128,16 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app), RemoteActions {
             val now = _state.value
             // Adresse inzwischen geändert: Antwort gehört zur alten Konsole
             if (now.host == before.host && now.port == before.port && now.demo == before.demo) {
-                if (status == null) patchKnown = false
-                _state.update { it.copy(connected = status != null, connecting = false, status = status ?: it.status) }
+                misses = if (status != null) 0 else misses + 1
+                if (status != null) lastAnswer = SystemClock.elapsedRealtime()
+                // Eine einzelne verlorene Antwort trennt noch nicht
+                val lost = status == null && (misses >= 2 || !now.connected)
+                if (lost) { patchKnown = false; clearQueue() }
+                _state.update { it.copy(connected = it.connected && !lost || status != null, connecting = false, status = status ?: it.status) }
             }
+            if (!visible && SystemClock.elapsedRealtime() - lastAnswer > GIVE_UP_MS) return stop()
             var waited = 0
-            val pause = if (status != null) 300 else 3000
+            val pause = if (!_state.value.connected) 3000 else if (visible) 300 else 2000
             while (waited < pause && !checkNow) { delay(50); waited += 50 }
         }
     }
@@ -117,7 +145,7 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app), RemoteActions {
     private suspend fun pollView() {
         while (true) {
             val s = _state.value
-            if (s.connected) {
+            if (s.connected && visible) {
                 if (!patchKnown) get("cs/get/patch")?.let(::parsePatch)?.let { p ->
                     patchKnown = true
                     _state.update { it.copy(patch = p) }
@@ -140,8 +168,8 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app), RemoteActions {
             val path = synchronized(lock) {
                 when {
                     queue.isNotEmpty() -> queue.removeFirst().second
-                    pan != 0 -> "cs/param/pan/wheel/${signed(pan)}".also { pan = 0 }
-                    tilt != 0 -> "cs/param/tilt/wheel/${signed(tilt)}".also { tilt = 0 }
+                    pan != 0 && !(tiltNext && tilt != 0) -> "cs/param/pan/wheel/${signed(pan)}".also { pan = 0; tiltNext = true }
+                    tilt != 0 -> "cs/param/tilt/wheel/${signed(tilt)}".also { tilt = 0; tiltNext = false }
                     else -> null
                 }
             } ?: break
@@ -172,7 +200,7 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app), RemoteActions {
     // ── Verbindung ───────────────────────────────────────────
 
     override fun connect(host: String, port: Int) {
-        synchronized(lock) { queue.clear() }
+        clearQueue()
         demo = null
         patchKnown = false
         prefs.edit().putString("host", host).putInt("port", port).apply()
@@ -181,7 +209,7 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app), RemoteActions {
     }
 
     override fun demo(on: Boolean) {
-        synchronized(lock) { queue.clear() }
+        clearQueue()
         demo = if (on) DemoConsole() else null
         patchKnown = false
         _state.update { cleared(it).copy(demo = on, tab = if (on) Tab.Channels else it.tab) }
@@ -213,7 +241,7 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app), RemoteActions {
         while (true) {
             delay(1000)
             val s = _state.value
-            offline = if (s.connected || s.demo || s.ownIp == null) 0 else offline + 1
+            offline = if (s.connected || s.demo || s.ownIp == null || !visible) 0 else offline + 1
             sinceSearch++
             val patience = if (s.host.isEmpty()) 1 else 8
             if (offline >= patience && sinceSearch >= 60) { sinceSearch = 0; runSearch() }

@@ -25,8 +25,8 @@ data class Fixture(
     val channel: Int, val maker: String, val model: String,
     val dmx: Int, val universe: Int, val footprint: Int, val x: Float, val y: Float,
 ) {
-    val moves: Boolean
-        get() = footprint >= 8 && listOf("moving", "beam", "spot", "wash").any { it in model.lowercase() }
+    /** Die Konsole meldet nicht, ob ein Gerät Pan/Tilt hat. Lieber einmal zu oft anbieten als beim Moving Head gar nicht. */
+    val moves get() = footprint >= 7
 }
 
 private fun JSONArray?.objects(): List<JSONObject> =
