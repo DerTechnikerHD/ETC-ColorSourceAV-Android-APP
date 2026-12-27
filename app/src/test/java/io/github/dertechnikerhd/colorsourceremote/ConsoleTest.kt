@@ -139,6 +139,15 @@ class ConsoleTest {
         } finally { java.util.Locale.setDefault(before) }
     }
 
+    @Test fun `Playback nur mit Helligkeit wird angezeigt, leeres nicht`() {
+        val json = """{"playbackPage":1,"playbacks":[
+            {"text":"Nur Licht","level":0,"contentFlags":0,"contentType":"Mem"},
+            {"text":"Ablauf","level":0,"contentFlags":0,"contentType":"Seq"},
+            {"text":"","level":0,"contentFlags":0,"contentType":""},
+            {"text":"Ohne Typ","level":0,"contentFlags":3}]}"""
+        assertEquals(listOf(true, true, false, true), parsePlaybacks(json)!!.second.map { it.used })
+    }
+
     @Test fun `Demo-Konsole merkt sich Pegel je Seite`() {
         val demo = DemoConsole()
         fun level(n: Int) = parsePlaybacks(demo.handle("cs/get/playbacks")!!)!!.second[n - 1].level

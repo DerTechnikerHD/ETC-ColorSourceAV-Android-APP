@@ -50,10 +50,13 @@ fun parseChannels(json: String): List<Channel>? = runCatching {
     }.sortedBy { it.number }
 }.getOrNull()
 
+/** Playback oder Sequenz. contentFlags nennt nur Farbe, Position usw. und ist bei reiner Helligkeit vermutlich 0. */
+private val filled = setOf("Mem", "Seq")
+
 fun parsePlaybacks(json: String): Pair<Int, List<Playback>>? = runCatching {
     val o = JSONObject(json)
     o.optInt("playbackPage", 1) to o.optJSONArray("playbacks").objects().mapIndexed { i, p ->
-        Playback(i + 1, p.optString("text"), p.optInt("level").coerceIn(0, 255), p.optInt("contentFlags") > 0)
+        Playback(i + 1, p.optString("text"), p.optInt("level").coerceIn(0, 255), p.optString("contentType") in filled || p.optInt("contentFlags") > 0)
     }
 }.getOrNull()
 
