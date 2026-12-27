@@ -114,11 +114,19 @@ fun ChannelGrid(state: RemoteState, actions: RemoteActions, wide: Boolean, modif
 @Composable
 private fun channelInfo(ch: Channel) = stringResource(if (ch.selected) R.string.channel_info_selected else R.string.channel_info, ch.number, ch.level)
 
+/** Gedämpfte Scheinwerferfarbe: helle Schrift hat damit auf jeder Farbe mindestens 4,5:1. */
+internal fun lightFill(light: Color): Color =
+    lerp(Pult.Surface, light, if (.30f * light.red + .59f * light.green + .11f * light.blue > .55f) .30f else .43f)
+
+/** Ab 18 % Helligkeit ist dunkle Schrift besser lesbar. */
+internal fun textOn(background: Color) = if (background.luminance() > .18f) Pult.OnAmber else Pult.Text
+
 /** Die Kachel ist der Scheinwerfer: Füllhöhe = Helligkeit, Füllfarbe = echte Farbe. */
 @Composable
 private fun ChannelTile(ch: Channel, model: String, height: Dp, onClick: () -> Unit) {
     val base = if (ch.selected) Pult.AmberDim else Pult.Surface
     val light = ch.light
+    val fill = lightFill(light)
     val info = channelInfo(ch)
     Box(
         Modifier
@@ -128,7 +136,7 @@ private fun ChannelTile(ch: Channel, model: String, height: Dp, onClick: () -> U
                 drawRect(base)
                 if (ch.level > 0) {
                     val top = size.height * (1 - ch.level / 100f)
-                    drawRect(lerp(Pult.Surface, light, .43f), Offset(0f, top), Size(size.width, size.height - top))
+                    drawRect(fill, Offset(0f, top), Size(size.width, size.height - top))
                     drawRect(light, Offset(0f, top), Size(size.width, 3.dp.toPx()))
                 }
             }
@@ -137,8 +145,8 @@ private fun ChannelTile(ch: Channel, model: String, height: Dp, onClick: () -> U
             .semantics(mergeDescendants = true) { contentDescription = info }
             .padding(horizontal = 8.dp, vertical = 5.dp)
     ) {
-        Text("${ch.number}", style = MaterialTheme.typography.titleLarge.copy(shadow = Shadow(Pult.Housing, blurRadius = 14f)), color = if (ch.selected && ch.level < 90) Pult.Amber else Pult.Text)
-        Text(model.removePrefix("ColorSource "), Modifier.padding(top = 27.dp), style = MaterialTheme.typography.bodySmall, color = Pult.Text.copy(alpha = .8f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text("${ch.number}", style = MaterialTheme.typography.titleLarge.copy(shadow = Shadow(Pult.Housing, blurRadius = 14f)), color = if (ch.selected && ch.level < 55) Pult.Amber else Pult.Text)
+        Text(model.removePrefix("ColorSource "), Modifier.padding(top = 27.dp), style = MaterialTheme.typography.bodySmall, color = if (ch.level > 0) Pult.Text else Pult.TextDim, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text("${ch.level}", Modifier.align(Alignment.BottomEnd), style = MaterialTheme.typography.titleMedium, color = if (ch.level > 0) Pult.Text else Pult.TextDim)
     }
 }
@@ -292,7 +300,7 @@ fun StagePlan(state: RemoteState, actions: RemoteActions, modifier: Modifier) {
                     .clickable { toggle(state, actions, ch) }
                     .semantics(mergeDescendants = true) { contentDescription = info },
                 Alignment.Center,
-            ) { Text("${ch.number}", style = MaterialTheme.typography.titleMedium, color = if (bg.luminance() > .35f) Pult.OnAmber else Pult.Text) }
+            ) { Text("${ch.number}", style = MaterialTheme.typography.titleMedium, color = textOn(bg)) }
         }
     }
 }
