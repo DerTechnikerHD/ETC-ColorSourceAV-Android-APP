@@ -5,8 +5,12 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -35,6 +39,7 @@ import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
@@ -48,6 +53,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /** Farbe des Scheinwerfers, ohne Angabe Glühlampenweiß. */
@@ -330,19 +337,70 @@ fun PlaybacksScreen(state: RemoteState, actions: RemoteActions) = Column(Modifie
     else LazyVerticalGrid(
         GridCells.Adaptive(300.dp), contentPadding = PaddingValues(8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) { items(used, key = { it.number }) { PlaybackRow(it) { actions.send("cs/playback/${it.number}/execute") } } }
+    ) {
+        // Seite im Schlüssel: Ein gehaltener Pegel darf nicht auf die nächste Seite mitwandern
+        items(used, key = { "${state.playbackPage}/${it.number}" }) { p ->
+            PlaybackRow(p, { actions.slide("playback/${p.number}", playbackLevel(p.number, it)) }) { actions.send("cs/playback/${p.number}/execute") }
+        }
+    }
 }
 
-/** Die Zeile füllt sich wie der Fader am Pult. Nur Anzeige. */
+/** Die Konsole erwartet 0.0 bis 1.0, immer mit Punkt. */
+fun playbackLevel(number: Int, percent: Int) =
+    "cs/playback/$number/level/" + String.format(Locale.ROOT, "%.2f", percent.coerceIn(0, 100) / 100f)
+
+/**
+ * Die Zeile ist der Fader. Ziehen verschiebt den Pegel ab seinem jetzigen Stand, er springt nie zum Finger.
+ * Antippen tut nichts, und wer eher senkrecht wischt, scrollt die Liste.
+ */
 @Composable
-private fun PlaybackRow(p: Playback, onGo: () -> Unit) {
-    val level = p.level / 255f
+private fun PlaybackRow(p: Playback, onLevel: (Int) -> Unit, onGo: () -> Unit) {
+    var own by remember { mutableStateOf<Float?>(null) }   // gilt vor der Abfrage, die hinterherhinkt
+    var held by remember { mutableStateOf(false) }
+    val level = own ?: (p.level / 255f)
+    val now by rememberUpdatedState(level)
+    val change by rememberUpdatedState(onLevel)
+    fun set(v: Float) {
+        val before = own?.let { (it * 100).roundToInt() }
+        own = v
+        val percent = (v * 100).roundToInt()
+        if (percent != before) change(percent)
+    }
+    // Nach dem Loslassen den Wert halten, bis die Konsole ihn bestätigt hat
+    LaunchedEffect(held, own) { if (!held && own != null) { kotlinx.coroutines.delay(900); own = null } }
+    val title = stringResource(R.string.playback_level, p.number, p.name.ifEmpty { stringResource(R.string.unnamed) })
     Row(Modifier.fillMaxWidth().height(68.dp).clip(KeyShape).background(Pult.Surface), verticalAlignment = Alignment.CenterVertically) {
         Row(
-            Modifier.weight(1f).fillMaxHeight().drawBehind {
-                drawRect(Pult.AmberDim, size = Size(size.width * level, size.height))
-                drawRect(Pult.Amber, Offset(0f, size.height - 5.dp.toPx()), Size(size.width * level, 5.dp.toPx()))
-            }.padding(horizontal = 14.dp),
+            Modifier.weight(1f).fillMaxHeight()
+                .semantics(mergeDescendants = true) {
+                    contentDescription = title
+                    progressBarRangeInfo = ProgressBarRangeInfo(level, 0f..1f)
+                    setProgress { set(it.coerceIn(0f, 1f)); true }
+                }
+                .pointerInput(Unit) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown()   // hält der Finger gerade die rollende Liste an, zählt er nicht
+                        val start = awaitHorizontalTouchSlopOrCancellation(down.id) { c, _ ->
+                            val way = c.position - down.position
+                            if (abs(way.x) > abs(way.y)) c.consume()
+                        } ?: return@awaitEachGesture
+                        held = true
+                        try {
+                            var v = now
+                            horizontalDrag(start.id) {
+                                v = (v + it.positionChange().x / size.width).coerceIn(0f, 1f)
+                                it.consume()
+                                set(v)
+                            }
+                        } finally { held = false }
+                    }
+                }
+                .drawBehind {
+                    drawRect(Pult.AmberDim, size = Size(size.width * level, size.height))
+                    drawRect(Pult.Amber, Offset(0f, size.height - 5.dp.toPx()), Size(size.width * level, 5.dp.toPx()))
+                    val w = 4.dp.toPx()
+                    drawRect(Pult.Amber, Offset((size.width - w) * level, 0f), Size(w, size.height))
+                }.padding(horizontal = 14.dp),
             Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
         ) {
             Text("${p.number}", style = MaterialTheme.typography.titleLarge, color = Pult.Text)
