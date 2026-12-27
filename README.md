@@ -2,12 +2,12 @@
 
 Android-Fernbedienung für die Lichtkonsole ETC ColorSource AV, für Handy und Tablet ab Android 8.
 
-*The app is available in English and German and follows your phone’s language. It has not been tested on a real console yet.*
+*The app is available in English and German and follows your phone’s language. It has barely been tested on a real console yet.*
 
 ![Pan und Tilt mit zwei Drehrädern, im Querformat und im Hochformat](docs/bilder/titel.png)
 
-> **Ungetestete Vorabversion.** Die App lief noch nie an einer echten Konsole, nur mit
-> einer nachgestellten. Bitte nicht in einer Vorstellung einsetzen.
+> **Kaum getestete Vorabversion.** Bisher hat nur ein Tester sie mit einer echten Konsole
+> verbunden, sonst lief sie nur mit einer nachgestellten. Bitte nicht in einer Vorstellung einsetzen.
 
 ## Moving Heads mit beiden Daumen
 
