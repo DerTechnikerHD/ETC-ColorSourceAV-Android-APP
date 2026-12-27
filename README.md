@@ -24,7 +24,7 @@ auswählen.
 - Kanäle und Bühnenplan antippen, dann Helligkeit, Farbe und Position regeln
 - Pan und Tilt mit zwei Drehrädern, eins je Daumen; im Querformat liegen sie an den Rändern
 - Hoch- und Querformat auf allen Seiten
-- Cues mit GO, Zurück und Pause, Playbacks starten
+- Cues mit GO, Zurück und Pause, Playbacks starten und per Fader regeln
 - Blackout, Ton aus, Video aus, Medien-Pause
 - Findet die Konsole selbst im WLAN
 - Hält die Verbindung auch minimiert, bis man sie trennt oder die App schließt

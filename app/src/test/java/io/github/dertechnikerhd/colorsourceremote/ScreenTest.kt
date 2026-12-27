@@ -113,7 +113,7 @@ class ScreenTest {
         rule.onNodeWithText(t(R.string.patch_list)).performClick(); shot("${prefix}6_patch")
         rule.onNodeWithText(t(R.string.tab_playbacks)).performClick(); shot("${prefix}7_playbacks")
         rule.onNodeWithContentDescription(t(R.string.playback_start, 2)).performClick()
-        assertTrue("cs/playback/2/execute" in demo.log)
+        assertEquals(listOf("cs/playback/2/activate", "cs/playback/2/execute"), demo.log.takeLast(2))
         rule.onNodeWithText(t(R.string.tab_cues)).performClick()
         rule.onNodeWithText("GO").performClick()
         assertTrue("cs/playback/go" in demo.log)
@@ -185,6 +185,86 @@ class ScreenTest {
         shot("klein_offline")
         rule.onNodeWithText(t(R.string.demo_start)).performClick()
         assertTrue("demo true" in demo.log)
+    }
+
+    // ── Playback-Fader ───────────────────────────────────────
+
+    private fun openPlaybacks() {
+        refresh()
+        state.value = state.value.copy(tab = Tab.Playbacks)
+        rule.setContent { RemoteTheme { RemoteApp(state.value, actions) } }
+        demo.log.clear()
+    }
+
+    private fun playback(n: Int) = rule.onNodeWithContentDescription(t(R.string.playback_level, n, state.value.playbacks[n - 1].name))
+    private fun SemanticsNodeInteraction.shows(percent: Int) = assertTextContains(t(R.string.percent, percent))
+    private val sentLevels get() = demo.log.filter { "/level/" in it }
+
+    @Test fun `Playback-Fader folgt dem Finger ohne Sprung`() {
+        openPlaybacks()
+        playback(2).shows(24)   // 60 von 255
+        // Weit rechts vom Pegel anfassen: Er wandert mit, springt aber nicht zum Finger
+        playback(2).performTouchInput { swipe(percentOffset(.6f, .5f), percentOffset(.9f, .5f)) }
+        val levels = sentLevels.map { it.removePrefix("cs/playback/2/level/").toFloat() }
+        assertTrue("$levels", levels.size > 3 && levels == levels.sorted() && levels.first() < .35f && levels.last() in .45f..54f / 100)
+        assertEquals(sentLevels, demo.log)   // sonst nichts, vor allem kein Start
+        shot("playback_fader")
+        playback(2).performTouchInput { swipe(percentOffset(.9f, .5f), percentOffset(.05f, .5f)) }
+        assertEquals("cs/playback/2/level/0.00", demo.log.last())
+        playback(2).shows(0)
+    }
+
+    @Test fun `Playback-Fader per Bedienungshilfe, Starttaste bleibt`() {
+        openPlaybacks()
+        playback(3).performSemanticsAction(SemanticsActions.SetProgress) { it(.7f) }
+        assertEquals(listOf("cs/playback/3/level/0.70"), demo.log)
+        rule.onNodeWithContentDescription(t(R.string.playback_start, 3)).performClick()
+        // Helligkeit und Parameter sind am Pult zwei getrennte Befehle
+        assertEquals(listOf("cs/playback/3/activate", "cs/playback/3/execute"), demo.log.drop(1))
+        assertEquals(1, sentLevels.size)
+    }
+
+    @Test @Config(qualifiers = "de-w380dp-h560dp-xhdpi") fun `Scrollen und Antippen verstellen keinen Playback`() {
+        openPlaybacks()
+        val before = playback(4).fetchSemanticsNode().boundsInRoot.top
+        playback(4).performTouchInput { swipe(percentOffset(.5f, .5f), percentOffset(.55f, -.5f), 1000) }
+        assertTrue("Liste hat gescrollt", playback(4).fetchSemanticsNode().boundsInRoot.top < before)
+        // Schneller schräger Wisch: seitlich weit genug für einen Fader, aber vor allem senkrecht
+        playback(4).performTouchInput { down(center); moveBy(Offset(viewConfiguration.touchSlop * 2, viewConfiguration.touchSlop * 5)); moveBy(Offset(40f, 60f)); up() }
+        playback(4).performTouchInput { click(percentOffset(.9f, .5f)) }
+        rule.waitForIdle()
+        assertEquals(emptyList<String>(), demo.log)
+    }
+
+    @Test fun `Alte Abfrage laesst den Playback-Fader nicht zurueckspringen`() {
+        openPlaybacks()
+        val old = state.value
+        playback(2).performTouchInput { down(percentOffset(.2f, .5f)); repeat(10) { moveBy(Offset(width * .05f, 0f)) } }
+        val set = (sentLevels.last().substringAfterLast('/').toFloat() * 100).toInt()
+        assertTrue("$set", set > 60)
+        state.value = old
+        rule.mainClock.advanceTimeBy(3000)   // Finger ruht auf dem Fader
+        playback(2).shows(set)
+        playback(2).performTouchInput { up() }
+        rule.mainClock.autoAdvance = false
+        rule.mainClock.advanceTimeBy(300)
+        playback(2).shows(set)
+        // Danach gilt wieder, was die Konsole meldet
+        rule.mainClock.advanceTimeBy(1500)
+        playback(2).shows(24)
+    }
+
+    @Test fun `Seitenwechsel beendet das Ziehen`() {
+        openPlaybacks()
+        playback(2).performTouchInput { down(percentOffset(.2f, .5f)); repeat(5) { moveBy(Offset(width * .05f, 0f)) } }
+        demo.handle("cs/playbacks/changePage/1"); refresh()
+        rule.waitForIdle()
+        demo.log.clear()
+        playback(2).shows(24)
+        rule.onRoot().performTouchInput { repeat(5) { moveBy(Offset(20f, 0f)) }; up() }
+        rule.waitForIdle()
+        assertEquals(emptyList<String>(), demo.log)
+        playback(2).shows(24)
     }
 
     private fun trouble(prefix: String) {

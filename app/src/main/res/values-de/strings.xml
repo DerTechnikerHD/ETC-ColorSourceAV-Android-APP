@@ -49,6 +49,7 @@
     <string name="no_playbacks">Auf dieser Seite liegen keine Playbacks.</string>
     <string name="unnamed">Ohne Namen</string>
     <string name="playback_start">Playback %1$d starten</string>
+    <string name="playback_level">Playback %1$d, %2$s, Pegel</string>
     <string name="cues_empty">Die Cue-Liste ist leer.</string>
     <string name="cue_running">läuft</string>
     <string name="cue_next">als Nächstes</string>
