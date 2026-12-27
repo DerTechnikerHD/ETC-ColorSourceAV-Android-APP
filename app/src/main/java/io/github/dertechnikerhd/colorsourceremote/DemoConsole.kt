@@ -85,11 +85,13 @@ class DemoConsole {
         "cueList" -> list("steps", cues.mapIndexed { i, n -> mapOf(
             "cue" to "${i + 1}", "text" to n, "inTime" to "3.0", "outTime" to "2.5", "followTime" to if (i == 5) "4.0" else "",
         ) })
-        "patch" -> list("devices", channels.indices.map { i -> mapOf(
+        "patch" -> JSONObject(list("devices", channels.indices.map { i -> mapOf(
             "channel" to i, "dmx" to 1 + i * 10, "space" to 1, "footprint" to if (i % 4 == 3) 16 else 5,
             "manufacturer" to if (i % 4 == 3) "Clay Paky" else "ETC", "model" to models[i % 4],
-            "x" to i % 8 / 7f, "y" to i / 8 / 2f,
-        ) })
+        ) })).put("topo", JSONArray(List(128) { i ->
+            val row = i / 16 - 1; val column = i % 16 - 4
+            JSONObject().put("channel", if (row in 0..2 && column in 0..7) row * 8 + column else -1)
+        })).toString()
         else -> null
     }
 

@@ -187,6 +187,23 @@ class ScreenTest {
         assertTrue("demo true" in demo.log)
     }
 
+    @Test fun `Volle Buehne bleibt bedienbar`() {
+        refresh()
+        // 80 Kanäle quer über das ganze Raster der Konsole
+        state.value = state.value.copy(
+            tab = Tab.Stage, channels = List(80) { Channel(it + 1, 50, 0xFFFFFF, false) },
+            patch = List(80) { Fixture(it + 1, "ETC", "PAR", 1, 1, 5, 0f, 0f, Cell(it / 16, it % 16)) },
+        )
+        rule.setContent { RemoteTheme { RemoteApp(state.value, actions) } }
+        shot("buehne_voll")
+        val a = rule.onNodeWithContentDescription(t(R.string.channel_info, 1, 50)).fetchSemanticsNode().boundsInRoot
+        val b = rule.onNodeWithContentDescription(t(R.string.channel_info, 2, 50)).fetchSemanticsNode().boundsInRoot
+        assertTrue("$a $b überlappen", a.right <= b.left && a.width >= 40 * rule.density.density)
+        demo.log.clear()
+        rule.onNodeWithContentDescription(t(R.string.channel_info, 80, 50)).performScrollTo().performClick()
+        assertEquals("cs/chan/select/80", demo.log.last())
+    }
+
     // ── Playback-Fader ───────────────────────────────────────
 
     private fun openPlaybacks() {

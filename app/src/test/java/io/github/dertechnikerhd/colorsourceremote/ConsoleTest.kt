@@ -268,6 +268,24 @@ class ConsoleTest {
         a.pause().stop().restart().start().resume().pause().stop().destroy()
     }
 
+    /** Echte Konsolen schicken je Gerät keine Position, sondern ein Raster aus 8 Zeilen zu 16 Spalten. */
+    @Test fun `Buehnenplan kommt aus dem Raster der Konsole`() {
+        val topo = MutableList(128) { """{"channel":-1}""" }
+        topo[2 * 16 + 3] = """{"channel":0}"""
+        topo[7 * 16 + 15] = """{"channel":4}"""
+        val devices = listOf(0, 4, 9).joinToString { """{"channel":$it,"dmx":1,"footprint":5}""" }
+        val patch = parsePatch("""{"devices":[$devices],"topo":[${topo.joinToString()}]}""")!!
+        assertEquals(listOf(Cell(2, 3), Cell(7, 15), null), patch.map { it.cell })
+    }
+
+    @Test fun `Ohne jede Position liegen die Geraete nebeneinander`() {
+        val patch = parsePatch("""{"devices":[${(0..9).joinToString { """{"channel":$it}""" }}]}""")!!
+        assertEquals(10, patch.map { it.cell }.toSet().size)
+        assertEquals(Cell(1, 1), patch.last().cell)
+        // Zwei Geräte auf einem Kanal teilen sich den Platz
+        assertEquals(listOf(Cell(0, 0), Cell(0, 0)), parsePatch("""{"devices":[{"channel":3},{"channel":3}]}""")!!.map { it.cell })
+    }
+
     @Test fun `Kaputte Antworten stuerzen nicht ab`() {
         assertNull(parseStatus("<html>"))
         assertNull(parseChannels("kaputt"))

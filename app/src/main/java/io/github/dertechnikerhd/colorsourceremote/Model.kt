@@ -21,9 +21,12 @@ data class Playback(val number: Int, val name: String, val level: Int, val used:
 
 data class Cue(val number: String, val name: String, val fadeIn: String, val fadeOut: String, val follow: String)
 
+/** Platz auf dem Bühnenplan der Konsole, Zeile 0 ist oben. */
+data class Cell(val row: Int, val column: Int)
+
 data class Fixture(
     val channel: Int, val maker: String, val model: String,
-    val dmx: Int, val universe: Int, val footprint: Int, val x: Float, val y: Float,
+    val dmx: Int, val universe: Int, val footprint: Int, val x: Float, val y: Float, val cell: Cell? = null,
 ) {
     /** Die Konsole meldet nicht, ob ein Gerät Pan/Tilt hat. Lieber einmal zu oft anbieten als beim Moving Head gar nicht. */
     val moves get() = footprint >= 7
@@ -66,12 +69,28 @@ fun parseCues(json: String): List<Cue>? = runCatching {
     }
 }.getOrNull()
 
+/** topo ist der Bühnenplan: 8 Zeilen zu 16 Spalten, je Feld ein Kanal oder -1. Fehlt jede Position, der Reihe nach. */
+private fun cells(patch: JSONObject, devices: List<JSONObject>): Map<Int, Cell> {
+    val topo = patch.optJSONArray("topo")
+    val placed = HashMap<Int, Cell>()
+    if (topo != null) for (i in 0 until topo.length()) {
+        val channel = topo.optJSONObject(i)?.optInt("channel", -1) ?: -1
+        if (channel >= 0) placed.putIfAbsent(channel, Cell(i / 16, i % 16))
+    }
+    if (placed.isNotEmpty() || devices.any { it.has("x") && it.has("y") }) return placed
+    return devices.map { it.optInt("channel") }.distinct().sorted().withIndex().associate { (i, channel) -> channel to Cell(i / 8, i % 8) }
+}
+
 fun parsePatch(json: String): List<Fixture>? = runCatching {
-    JSONObject(json).optJSONArray("devices").objects().map {
+    val o = JSONObject(json)
+    val devices = o.optJSONArray("devices").objects()
+    val cells = cells(o, devices)
+    devices.map {
         Fixture(
             it.optInt("channel") + 1, it.optString("manufacturer"), it.optString("model"),
             it.optInt("dmx"), it.optInt("space", 1), it.optInt("footprint", 1),
             it.optDouble("x", 0.0).toFloat().coerceIn(0f, 1f), it.optDouble("y", 0.0).toFloat().coerceIn(0f, 1f),
+            cells[it.optInt("channel")],
         )
     }.sortedBy { it.channel }
 }.getOrNull()
