@@ -4,6 +4,7 @@ import android.graphics.Color
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
+import kotlin.math.roundToInt
 
 /** Nachgestellte Konsole: zum Ausprobieren ohne Gerät und für die Tests. */
 class DemoConsole {
@@ -21,6 +22,7 @@ class DemoConsole {
     private val flags = mutableMapOf("blackout" to false, "audiomute" to false, "videooff" to false, "mediapause" to false)
     private var cue = 2
     private var page = 1
+    private val levels = List(4) { IntArray(10) { it * 60 % 256 } }   // je Seite
     private var last = 1
     val log = mutableListOf<String>()
 
@@ -44,6 +46,7 @@ class DemoConsole {
             "playback" -> when (p[2]) {
                 "go" -> cue = (cue + 1).coerceAtMost(cues.lastIndex)
                 "goback" -> cue = (cue - 1).coerceAtLeast(0)
+                else -> if (p.getOrNull(3) == "level") playbackLevel(p[2].toIntOrNull(), p.getOrNull(4)?.toFloatOrNull())
             }
             "playbacks" -> page = (page + p[3].toInt()).coerceIn(1, 4)
         }
@@ -61,6 +64,10 @@ class DemoConsole {
         }
     }
 
+    private fun playbackLevel(n: Int?, value: Float?) {
+        if (n != null && value != null && n in 1..10) levels[page - 1][n - 1] = (value.coerceIn(0f, 1f) * 255).roundToInt()
+    }
+
     private fun data(what: String?): String? = when (what) {
         "status" -> JSONObject(mapOf(
             "fileName" to if (german) "Frühlingskonzert (Demo)" else "Spring Concert (Demo)", "activeCue" to "${cue + 1}",
@@ -73,7 +80,7 @@ class DemoConsole {
             "r" to Color.red(c.rgb), "g" to Color.green(c.rgb), "b" to Color.blue(c.rgb),
         ) })
         "playbacks" -> JSONObject(list("playbacks", List(10) { i -> mapOf(
-            "level" to i * 60 % 256, "contentFlags" to if (i < playbacks.size) 1 else 0, "text" to playbacks.getOrElse(i) { "" },
+            "level" to levels[page - 1][i], "contentFlags" to if (i < playbacks.size) 1 else 0, "text" to playbacks.getOrElse(i) { "" },
         ) })).put("playbackPage", page).toString()
         "cueList" -> list("steps", cues.mapIndexed { i, n -> mapOf(
             "cue" to "${i + 1}", "text" to n, "inTime" to "3.0", "outTime" to "2.5", "followTime" to if (i == 5) "4.0" else "",

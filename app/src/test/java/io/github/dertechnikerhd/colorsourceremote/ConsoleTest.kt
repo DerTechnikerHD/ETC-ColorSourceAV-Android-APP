@@ -113,6 +113,54 @@ class ConsoleTest {
         }
     }
 
+    @Test fun `Playback-Pegel kommen an, alte Werte werden uebersprungen`() {
+        val demo = DemoConsole()
+        FakeServer { if ("level" in it) Thread.sleep(20); demo.handle(it) }.use { server ->
+            val m = model()
+            m.start()
+            m.open(Tab.Playbacks)
+            m.connect("127.0.0.1", server.port)
+            waitFor("Playbacks") { m.state.value.connected && m.state.value.playbacks.size == 10 }
+            // Zwei Fader zugleich: keiner verdrängt den anderen
+            for (v in 1..80) { m.slide("playback/2", playbackLevel(2, v)); m.slide("playback/3", playbackLevel(3, 100 - v)) }
+            waitFor("Pegel") { m.state.value.playbacks[1].level == 204 && m.state.value.playbacks[2].level == 51 }
+            assertTrue("alte Reglerwerte werden übersprungen", demo.log.toList().count { "level" in it } < 80)
+            m.stop()
+        }
+    }
+
+    @Test fun `Pegelbefehl hat immer einen Punkt und bleibt im Bereich`() {
+        val before = java.util.Locale.getDefault()
+        try {
+            java.util.Locale.setDefault(java.util.Locale.GERMANY)
+            assertEquals("cs/playback/7/level/0.05", playbackLevel(7, 5))
+            assertEquals("cs/playback/7/level/1.00", playbackLevel(7, 130))
+            assertEquals("cs/playback/7/level/0.00", playbackLevel(7, -3))
+        } finally { java.util.Locale.setDefault(before) }
+    }
+
+    @Test fun `Playback nur mit Helligkeit wird angezeigt, leeres nicht`() {
+        val json = """{"playbackPage":1,"playbacks":[
+            {"text":"Nur Licht","level":0,"contentFlags":0,"contentType":"Mem"},
+            {"text":"Ablauf","level":0,"contentFlags":0,"contentType":"Seq"},
+            {"text":"","level":0,"contentFlags":0,"contentType":""},
+            {"text":"Ohne Typ","level":0,"contentFlags":3}]}"""
+        assertEquals(listOf(true, true, false, true), parsePlaybacks(json)!!.second.map { it.used })
+    }
+
+    @Test fun `Demo-Konsole merkt sich Pegel je Seite`() {
+        val demo = DemoConsole()
+        fun level(n: Int) = parsePlaybacks(demo.handle("cs/get/playbacks")!!)!!.second[n - 1].level
+        demo.handle("cs/playback/2/level/1.0")
+        assertEquals(255, level(2))
+        demo.handle("cs/playbacks/changePage/1")
+        assertEquals(60, level(2))
+        demo.handle("cs/playbacks/changePage/-1")
+        assertEquals(255, level(2))
+        for (bad in listOf("cs/playback/99/level/1.0", "cs/playback/2/level/x", "cs/playback/2/level")) demo.handle(bad)
+        assertEquals(255, level(2))
+    }
+
     @Test fun `Pan und Tilt laufen gleichzeitig`() {
         val demo = DemoConsole()
         // Langsame Leitung: Beim Drehen kommt Pan schneller nach, als gesendet wird
