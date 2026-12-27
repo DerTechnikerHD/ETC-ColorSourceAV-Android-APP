@@ -1,5 +1,6 @@
 package io.github.dertechnikerhd.colorsourceremote
 
+import androidx.annotation.StringRes
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -16,6 +17,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
@@ -29,7 +31,7 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /** Schritte an die Konsole pro voller Raddrehung. Am echten Pult noch abzustimmen. */
-enum class Speed(val label: String, val steps: Int) { Fine("Fein", 24), Normal("Normal", 96), Fast("Schnell", 360) }
+enum class Speed(@StringRes val label: Int, val steps: Int) { Fine(R.string.speed_fine, 24), Normal(R.string.speed_normal, 96), Fast(R.string.speed_fast, 360) }
 
 private const val NOTCH = 15f   // Grad je Raste
 
@@ -47,16 +49,19 @@ fun Wheel(name: String, size: Dp, speed: Speed, enabled: Boolean, onStep: (Int) 
     val step by rememberUpdatedState(onStep)
     val stepAngle by rememberUpdatedState(360f / speed.steps)
     val haptic = LocalHapticFeedback.current
+    val title = stringResource(R.string.wheel, name)
+    val plus = stringResource(R.string.wheel_plus, name)
+    val minus = stringResource(R.string.wheel_minus, name)
 
     Box(
         Modifier
             .size(size)
             .systemGestureExclusion()   // sonst löst der Daumen am Rand die Zurück-Geste aus
             .semantics {
-                contentDescription = "$name-Rad"
+                contentDescription = title
                 if (enabled) customActions = listOf(
-                    CustomAccessibilityAction("$name plus") { step(1); true },
-                    CustomAccessibilityAction("$name minus") { step(-1); true },
+                    CustomAccessibilityAction(plus) { step(1); true },
+                    CustomAccessibilityAction(minus) { step(-1); true },
                 )
             }
             .pointerInput(enabled) {
@@ -109,7 +114,7 @@ fun Wheel(name: String, size: Dp, speed: Speed, enabled: Boolean, onStep: (Int) 
 
 @Composable
 fun SpeedKeys(speed: Speed, onSpeed: (Speed) -> Unit) = Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-    Speed.entries.forEach { Key(it.label, { onSpeed(it) }, Modifier.weight(1f), active = it == speed, style = MaterialTheme.typography.bodyMedium) }
+    Speed.entries.forEach { Key(stringResource(it.label), { onSpeed(it) }, Modifier.weight(1f), active = it == speed, style = MaterialTheme.typography.bodyMedium) }
 }
 
 /** Hochformat: beide Räder nebeneinander, eins je Daumen. */
@@ -139,10 +144,10 @@ fun AimScreen(state: RemoteState, actions: RemoteActions, speed: Speed, onSpeed:
             Column(Modifier.weight(1f).fillMaxHeight(), Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        if (selected.isEmpty() || ready) selectionText(selected) else "Ohne Pan und Tilt", Modifier.weight(1f),
+                        if (selected.isEmpty() || ready) selectionText(selected) else stringResource(R.string.no_pan_tilt), Modifier.weight(1f),
                         style = MaterialTheme.typography.titleMedium, color = if (ready) Pult.Amber else Pult.TextDim, maxLines = 1,
                     )
-                    Key("Fertig", onDone, Modifier.widthIn(min = 84.dp))
+                    Key(stringResource(R.string.done), onDone, Modifier.widthIn(min = 84.dp))
                 }
                 SpeedKeys(speed, onSpeed)
                 Box(Modifier.weight(1f).fillMaxWidth()) {

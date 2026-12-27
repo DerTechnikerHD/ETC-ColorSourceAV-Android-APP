@@ -29,7 +29,7 @@ import org.robolectric.annotation.GraphicsMode
 /** Bedient jede Seite und legt mit -Dshots=ORDNER Bilder davon ab. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [35], qualifiers = "w380dp-h800dp-xhdpi")
+@Config(sdk = [35], qualifiers = "de-w380dp-h800dp-xhdpi")
 class ScreenTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
     private val demo = DemoConsole()
@@ -44,6 +44,8 @@ class ScreenTest {
         override fun search() { demo.log += "search" }
         override fun demo(on: Boolean) { demo.log += "demo $on" }
     }
+
+    private fun t(id: Int, vararg args: Any) = rule.activity.getString(id, *args)
 
     private fun refresh() {
         val (page, pb) = parsePlaybacks(demo.handle("cs/get/playbacks")!!)!!
@@ -66,8 +68,8 @@ class ScreenTest {
     /** Beide Räder gleichzeitig eine Vierteldrehung: Pan im Uhrzeigersinn, Tilt dagegen. */
     private fun bothThumbs() {
         demo.log.clear()
-        val pan = rule.onNodeWithContentDescription("Pan-Rad").fetchSemanticsNode().boundsInRoot
-        val tilt = rule.onNodeWithContentDescription("Tilt-Rad").fetchSemanticsNode().boundsInRoot
+        val pan = rule.onNodeWithContentDescription(t(R.string.wheel, "Pan")).fetchSemanticsNode().boundsInRoot
+        val tilt = rule.onNodeWithContentDescription(t(R.string.wheel, "Tilt")).fetchSemanticsNode().boundsInRoot
         val r = pan.width * .35f
         fun on(c: Offset, deg: Int) = c + Offset(cos(Math.toRadians(deg.toDouble())).toFloat(), sin(Math.toRadians(deg.toDouble())).toFloat()) * r
         rule.onRoot().performTouchInput {
@@ -87,37 +89,37 @@ class ScreenTest {
         refresh()
         rule.setContent { RemoteTheme { RemoteApp(state.value, actions) } }
         shot("${prefix}1_kanaele")
-        rule.onNodeWithContentDescription("Kanal 3,", substring = true).performClick()
-        rule.onNodeWithContentDescription("Kanal 4,", substring = true).performClick()
+        rule.onNodeWithContentDescription(t(R.string.channel_info, 3, 13)).performClick()
+        rule.onNodeWithContentDescription(t(R.string.channel_info, 4, 50)).performClick()
         assertTrue("cs/chan/select/3" in demo.log && "cs/chan/add/4" in demo.log)
-        rule.onNodeWithContentDescription("Helligkeit").performSemanticsAction(SemanticsActions.SetProgress) { it(.6f) }
+        rule.onNodeWithContentDescription(t(R.string.level)).performSemanticsAction(SemanticsActions.SetProgress) { it(.6f) }
         assertTrue("cs/chan/at/60" in demo.log)
         shot("${prefix}2_helligkeit")
-        rule.onNodeWithText("Farbe").performClick()
-        rule.onNodeWithContentDescription("Farbton").performTouchInput { click(percentOffset(.6f, .5f)) }
+        rule.onNodeWithText(t(R.string.colour)).performClick()
+        rule.onNodeWithContentDescription(t(R.string.hue)).performTouchInput { click(percentOffset(.6f, .5f)) }
         assertTrue(demo.log.any { it.startsWith("cs/color/hs/2") })
         shot("${prefix}3_farbe")
-        rule.onNodeWithText("Position").performClick()
+        rule.onNodeWithText(t(R.string.position)).performClick()
         bothThumbs()
         shot("${prefix}4_position")
-        if (prefix != "handy") {
-            rule.onNodeWithText("Playbacks").assertDoesNotExist()   // Navigation macht den Daumen Platz
-            rule.onNodeWithText("Blackout").assertIsDisplayed()
-            rule.onNodeWithText("Fertig").performClick()
+        if (!prefix.startsWith("handy")) {
+            rule.onNodeWithText(t(R.string.tab_playbacks)).assertDoesNotExist()   // Navigation macht den Daumen Platz
+            rule.onNodeWithText(t(R.string.blackout)).assertIsDisplayed()
+            rule.onNodeWithText(t(R.string.done)).performClick()
         }
-        rule.onNodeWithText("Auswahl aufheben").performClick()
-        rule.onNodeWithText("Bühne").performClick(); shot("${prefix}5_buehne")
-        rule.onNodeWithText("Patch-Liste").performClick(); shot("${prefix}6_patch")
-        rule.onNodeWithText("Playbacks").performClick(); shot("${prefix}7_playbacks")
-        rule.onNodeWithContentDescription("Playback 2 starten").performClick()
+        rule.onNodeWithText(t(R.string.clear_selection)).performClick()
+        rule.onNodeWithText(t(R.string.tab_stage)).performClick(); shot("${prefix}5_buehne")
+        rule.onNodeWithText(t(R.string.patch_list)).performClick(); shot("${prefix}6_patch")
+        rule.onNodeWithText(t(R.string.tab_playbacks)).performClick(); shot("${prefix}7_playbacks")
+        rule.onNodeWithContentDescription(t(R.string.playback_start, 2)).performClick()
         assertTrue("cs/playback/2/execute" in demo.log)
-        rule.onNodeWithText("Cues").performClick()
+        rule.onNodeWithText(t(R.string.tab_cues)).performClick()
         rule.onNodeWithText("GO").performClick()
         assertTrue("cs/playback/go" in demo.log)
         shot("${prefix}8_cues")
-        rule.onNodeWithText("Blackout").performClick()
+        rule.onNodeWithText(t(R.string.blackout)).performClick()
         assertTrue("cs/key/blackout" in demo.log)
-        rule.onNodeWithText("Konsole").performClick()
+        rule.onNodeWithText(t(R.string.tab_console)).performClick()
         state.value = state.value.copy(found = listOf("192.168.4.20", "192.168.4.31"))
         shot("${prefix}9_konsole")
         rule.onNodeWithText("192.168.4.31").performClick()
@@ -125,50 +127,64 @@ class ScreenTest {
     }
 
     @Test fun handy() = tour("handy")
-    @Test @Config(qualifiers = "w1100dp-h700dp-mdpi") fun tablet() = tour("tablet")
-    @Test @Config(qualifiers = "w800dp-h380dp-xhdpi") fun quer() = tour("quer")
+    @Test @Config(qualifiers = "en-w380dp-h800dp-xhdpi") fun `handy englisch`() = tour("handy_en")
+    @Test @Config(qualifiers = "en-w800dp-h380dp-xhdpi") fun `quer englisch`() = tour("quer_en")
+    @Test @Config(qualifiers = "de-w1100dp-h700dp-mdpi") fun tablet() = tour("tablet")
+    @Test @Config(qualifiers = "de-w800dp-h380dp-xhdpi") fun quer() = tour("quer")
 
-    @Test @Config(qualifiers = "w640dp-h340dp-xhdpi", fontScale = 1.3f) fun `klein quer`() {
+    @Test @Config(qualifiers = "de-w640dp-h340dp-xhdpi", fontScale = 1.3f) fun `klein quer`() {
         refresh()
         demo.handle("cs/chan/select/4"); refresh()
         rule.setContent { RemoteTheme { RemoteApp(state.value, actions) } }
-        rule.onNodeWithText("Position").performClick()
+        rule.onNodeWithText(t(R.string.position)).performClick()
         shot("kleinquer_position")
         bothThumbs()
         // Ohne Pan/Tilt sind die Räder aus
         demo.handle("cs/chan/select/1"); refresh()
-        rule.onNodeWithText("Ohne Pan und Tilt").assertIsDisplayed()
+        rule.onNodeWithText(t(R.string.no_pan_tilt)).assertIsDisplayed()
         demo.log.clear()
-        rule.onNodeWithContentDescription("Pan-Rad").performTouchInput { swipe(percentOffset(.2f, .5f), percentOffset(.5f, .1f)) }
+        rule.onNodeWithContentDescription(t(R.string.wheel, "Pan")).performTouchInput { swipe(percentOffset(.2f, .5f), percentOffset(.5f, .1f)) }
         assertTrue(demo.log.none { it.startsWith("move") })
         // Zurück beendet nur die Räder
         rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
-        rule.onNodeWithText("Playbacks").assertIsDisplayed()
+        rule.onNodeWithText(t(R.string.tab_playbacks)).assertIsDisplayed()
     }
 
     @Test fun `Drehen des Handys behaelt Position und Auswahl`() {
         demo.handle("cs/chan/select/4"); refresh()
         val wide = mutableStateOf(false)
         rule.setContent { RemoteTheme { Box(if (wide.value) Modifier.requiredSize(800.dp, 380.dp) else Modifier.fillMaxSize()) { RemoteApp(state.value, actions) } } }
-        rule.onNodeWithText("Position").performClick()
-        rule.onNodeWithText("Fein").performClick()
+        rule.onNodeWithText(t(R.string.position)).performClick()
+        rule.onNodeWithText(t(R.string.speed_fine)).performClick()
         wide.value = true
-        rule.onNodeWithText("Fertig").assertExists()
-        rule.onNodeWithContentDescription("Tilt-Rad").assertExists()
-        rule.onNodeWithText("Fein").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "an"))
+        rule.onNodeWithText(t(R.string.done)).assertExists()
+        rule.onNodeWithContentDescription(t(R.string.wheel, "Tilt")).assertExists()
+        rule.onNodeWithText(t(R.string.speed_fine)).assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, t(R.string.on)))
     }
 
-    @Test @Config(qualifiers = "w340dp-h640dp-xhdpi", fontScale = 1.3f) fun klein() {
+    @Test @Config(qualifiers = "de-w340dp-h640dp-xhdpi", fontScale = 1.3f) fun klein() {
         refresh()
         demo.handle("cs/chan/select/4"); refresh()
         rule.setContent { RemoteTheme { RemoteApp(state.value, actions) } }
         shot("klein_kanaele")
-        rule.onNodeWithText("Position").performClick()
+        rule.onNodeWithText(t(R.string.position)).performClick()
         bothThumbs()
         shot("klein_position")
         state.value = RemoteState(ownIp = "192.168.4.7", host = "192.168.4.20")
         shot("klein_offline")
-        rule.onNodeWithText("Demo ohne Konsole").performClick()
+        rule.onNodeWithText(t(R.string.demo_start)).performClick()
         assertTrue("demo true" in demo.log)
     }
+
+    private fun language(expected: String, demoShow: String) {
+        refresh()
+        rule.setContent { RemoteTheme { RemoteApp(state.value, actions) } }
+        rule.onNodeWithText(expected).assertIsDisplayed()
+        rule.onNodeWithText(demoShow).assertIsDisplayed()
+    }
+
+    // Deutsch gibt es in jedem deutschsprachigen Land, alle anderen Sprachen bekommen Englisch
+    @Test @Config(qualifiers = "de-rAT-w380dp-h800dp-xhdpi") fun `Sprache Oesterreich`() = language("Bühne", "Frühlingskonzert (Demo)")
+    @Test @Config(qualifiers = "en-rGB-w380dp-h800dp-xhdpi") fun `Sprache Englisch`() = language("Stage", "Spring Concert (Demo)")
+    @Test @Config(qualifiers = "fr-rFR-w380dp-h800dp-xhdpi") fun `Sprache Franzoesisch`() = language("Stage", "Spring Concert (Demo)")
 }

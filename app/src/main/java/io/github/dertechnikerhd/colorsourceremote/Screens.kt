@@ -1,5 +1,6 @@
 package io.github.dertechnikerhd.colorsourceremote
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -34,6 +35,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
@@ -70,16 +72,16 @@ fun Offline(state: RemoteState, actions: RemoteActions) {
     ) {
         Text(
             when {
-                state.ownIp == null -> "Verbinde das Handy zuerst mit dem WLAN der Konsole."
-                state.searching -> "Suche die Konsole im WLAN …"
-                state.host.isEmpty() -> "Noch keine Konsole verbunden."
-                state.connecting -> "Verbinde mit ${state.host} …"
-                else -> "Keine Antwort von ${state.host}. Ist die Konsole an?"
+                state.ownIp == null -> stringResource(R.string.offline_wifi)
+                state.searching -> stringResource(R.string.offline_searching)
+                state.host.isEmpty() -> stringResource(R.string.offline_none)
+                state.connecting -> stringResource(R.string.connecting_to, state.host)
+                else -> stringResource(R.string.offline_no_answer, state.host)
             },
             style = MaterialTheme.typography.titleMedium, color = Pult.Text, textAlign = TextAlign.Center,
         )
-        Key("Konsole einrichten", { actions.open(Tab.Console) }, Modifier.widthIn(min = 240.dp), color = Pult.Amber)
-        Key("Demo ohne Konsole", { actions.demo(true) }, Modifier.widthIn(min = 240.dp))
+        Key(stringResource(R.string.set_up_console), { actions.open(Tab.Console) }, Modifier.widthIn(min = 240.dp), color = Pult.Amber)
+        Key(stringResource(R.string.demo_start), { actions.demo(true) }, Modifier.widthIn(min = 240.dp))
     }
 }
 
@@ -93,7 +95,7 @@ fun ChannelsScreen(state: RemoteState, actions: RemoteActions, wide: Boolean, re
 fun ChannelGrid(state: RemoteState, actions: RemoteActions, wide: Boolean, modifier: Modifier) {
     val models = remember(state.patch) { state.patch.associate { it.channel to it.model } }
     val shown = if (models.isEmpty()) state.channels else state.channels.filter { it.number in models }
-    if (shown.isEmpty()) return Hint("Der Patch der Konsole ist leer.", modifier)
+    if (shown.isEmpty()) return Hint(stringResource(R.string.patch_empty), modifier)
     BoxWithConstraints(modifier) {
     val roomy = wide && maxHeight >= 500.dp   // Tablet
     LazyVerticalGrid(
@@ -105,11 +107,15 @@ fun ChannelGrid(state: RemoteState, actions: RemoteActions, wide: Boolean, modif
     }
 }
 
+@Composable
+private fun channelInfo(ch: Channel) = stringResource(if (ch.selected) R.string.channel_info_selected else R.string.channel_info, ch.number, ch.level)
+
 /** Die Kachel ist der Scheinwerfer: Füllhöhe = Helligkeit, Füllfarbe = echte Farbe. */
 @Composable
 private fun ChannelTile(ch: Channel, model: String, height: Dp, onClick: () -> Unit) {
     val base = if (ch.selected) Pult.AmberDim else Pult.Surface
     val light = ch.light
+    val info = channelInfo(ch)
     Box(
         Modifier
             .height(height)
@@ -124,7 +130,7 @@ private fun ChannelTile(ch: Channel, model: String, height: Dp, onClick: () -> U
             }
             .border(if (ch.selected) 3.dp else 1.dp, if (ch.selected) Pult.Amber else Pult.Line, KeyShape)
             .clickable(onClick = onClick)
-            .semantics(mergeDescendants = true) { contentDescription = "Kanal ${ch.number}, ${ch.level} Prozent" + if (ch.selected) ", ausgewählt" else "" }
+            .semantics(mergeDescendants = true) { contentDescription = info }
             .padding(horizontal = 8.dp, vertical = 5.dp)
     ) {
         Text("${ch.number}", style = MaterialTheme.typography.titleLarge.copy(shadow = Shadow(Pult.Housing, blurRadius = 14f)), color = if (ch.selected && ch.level < 90) Pult.Amber else Pult.Text)
@@ -145,15 +151,16 @@ private fun WithControls(state: RemoteState, actions: RemoteActions, wide: Boole
     }
 }
 
-enum class Control(val label: String) { Level("Helligkeit"), Colour("Farbe"), Position("Position") }
+enum class Control(@StringRes val label: Int) { Level(R.string.level), Colour(R.string.colour), Position(R.string.position) }
 
 /** Was gerade geregelt wird. Liegt über den Seiten, damit es das Drehen des Handys übersteht. */
 data class Regler(val control: Control, val onControl: (Control) -> Unit, val speed: Speed, val onSpeed: (Speed) -> Unit)
 
+@Composable
 fun selectionText(selected: List<Channel>) = when (selected.size) {
-    0 -> "Kanal antippen"
-    in 1..4 -> (if (selected.size == 1) "Kanal " else "Kanäle ") + selected.joinToString(", ") { "${it.number}" }
-    else -> "${selected.size} Kanäle"
+    0 -> stringResource(R.string.tap_channel)
+    in 1..4 -> stringResource(if (selected.size == 1) R.string.channel_one else R.string.channel_list, selected.joinToString(", ") { "${it.number}" })
+    else -> stringResource(R.string.channel_count, selected.size)
 }
 
 @Composable
@@ -169,15 +176,15 @@ private fun Controls(state: RemoteState, actions: RemoteActions, regler: Regler,
             )
             if (selected.isEmpty()) {
                 val all = state.patch.map { it.channel }.ifEmpty { state.channels.map { it.number } }
-                Key("Alle wählen", { actions.send("cs/chan/select/${all.min()}"); actions.send("cs/chan/thru/${all.max()}") }, enabled = all.isNotEmpty())
-            } else Key("Auswahl aufheben", { actions.send("cs/key/clearchannels") })
+                Key(stringResource(R.string.select_all), { actions.send("cs/chan/select/${all.min()}"); actions.send("cs/chan/thru/${all.max()}") }, enabled = all.isNotEmpty())
+            } else Key(stringResource(R.string.clear_selection), { actions.send("cs/key/clearchannels") })
         }
         if (selected.isEmpty()) return@Column
 
         val choices = Control.entries.filter { it != Control.Position || selected.any { c -> c.number in movers } }
         val current = if (regler.control in choices) regler.control else Control.Level
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            choices.forEach { c -> Key(c.label, { regler.onControl(c) }, Modifier.weight(1f), active = c == current, style = MaterialTheme.typography.bodyMedium) }
+            choices.forEach { c -> Key(stringResource(c.label), { regler.onControl(c) }, Modifier.weight(1f), active = c == current, style = MaterialTheme.typography.bodyMedium) }
         }
         when (current) {
             Control.Level -> LevelControl(selected, actions)
@@ -222,9 +229,10 @@ private fun LevelControl(selected: List<Channel>, actions: RemoteActions) {
     val level = selected.maxOf { it.level }
     val light = selected.first().light
     fun set(v: Int) = actions.slide("level", "cs/chan/at/$v")
-    Fader("Helligkeit", level / 100f, Brush.horizontalGradient(listOf(lerp(Pult.Key, light, .25f), light)), Pult.Text, fill = true) { set((it * 100).roundToInt()) }
+    Fader(stringResource(R.string.level), level / 100f, Brush.horizontalGradient(listOf(lerp(Pult.Key, light, .25f), light)), Pult.Text, fill = true) { set((it * 100).roundToInt()) }
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        listOf(0 to "Aus", 25 to "25 %", 50 to "50 %", 75 to "75 %", 100 to "Voll").forEach { (v, t) ->
+        listOf(0, 25, 50, 75, 100).forEach { v ->
+            val t = when (v) { 0 -> stringResource(R.string.level_off); 100 -> stringResource(R.string.level_full); else -> stringResource(R.string.percent, v) }
             Key(t, { set(v) }, Modifier.weight(1f), active = level == v, style = MaterialTheme.typography.bodyMedium)
         }
     }
@@ -238,8 +246,8 @@ private fun ColourControl(selected: List<Channel>, actions: RemoteActions) {
     var sat by remember(selected.map { it.number }) { mutableFloatStateOf(hsv[1]) }
     fun set() = actions.slide("colour", "cs/color/hs/${hue.roundToInt().coerceIn(0, 359)}/${(sat * 100).roundToInt()}")
     val rainbow = remember { Brush.horizontalGradient((0..12).map { Color.hsv(it * 30f % 360, 1f, 1f) }) }
-    Fader("Farbton", hue / 359f, rainbow, Color.White, fill = false) { hue = it * 359; if (sat < .05f) sat = 1f; set() }
-    Fader("Sättigung", sat, Brush.horizontalGradient(listOf(Color.White, Color.hsv(hue.coerceIn(0f, 359f), 1f, 1f))), Color.White, fill = false) { sat = it; set() }
+    Fader(stringResource(R.string.hue), hue / 359f, rainbow, Color.White, fill = false) { hue = it * 359; if (sat < .05f) sat = 1f; set() }
+    Fader(stringResource(R.string.saturation), sat, Brush.horizontalGradient(listOf(Color.White, Color.hsv(hue.coerceIn(0f, 359f), 1f, 1f))), Color.White, fill = false) { sat = it; set() }
 }
 
 @Composable
@@ -254,10 +262,10 @@ fun StageScreen(state: RemoteState, actions: RemoteActions, wide: Boolean, regle
     var list by rememberSaveable { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.padding(8.dp), Arrangement.spacedBy(6.dp)) {
-            Key("Bühnenplan", { list = false }, Modifier.weight(1f), active = !list)
-            Key("Patch-Liste", { list = true }, Modifier.weight(1f), active = list)
+            Key(stringResource(R.string.stage_plan), { list = false }, Modifier.weight(1f), active = !list)
+            Key(stringResource(R.string.patch_list), { list = true }, Modifier.weight(1f), active = list)
         }
-        if (state.patch.isEmpty()) Hint("Der Patch der Konsole ist leer.")
+        if (state.patch.isEmpty()) Hint(stringResource(R.string.patch_empty))
         else if (list) PatchList(state.patch)
         else WithControls(state, actions, wide, regler) { StagePlan(state, actions, it) }
     }
@@ -271,13 +279,14 @@ fun StagePlan(state: RemoteState, actions: RemoteActions, modifier: Modifier) {
         state.patch.forEach { f ->
             val ch = channels[f.channel] ?: return@forEach
             val bg = lerp(Pult.Surface, ch.light, ch.level / 100f)
+            val info = channelInfo(ch)
             Box(
                 Modifier
                     .offset((maxWidth - icon) * f.x, (maxHeight - icon) * f.y)
                     .size(icon).clip(CircleShape).background(bg)
                     .border(if (ch.selected) 4.dp else 1.5.dp, if (ch.selected) Pult.Amber else Pult.LineStrong, CircleShape)
                     .clickable { toggle(state, actions, ch) }
-                    .semantics(mergeDescendants = true) { contentDescription = "Kanal ${ch.number}, ${ch.level} Prozent" + if (ch.selected) ", ausgewählt" else "" },
+                    .semantics(mergeDescendants = true) { contentDescription = info },
                 Alignment.Center,
             ) { Text("${ch.number}", style = MaterialTheme.typography.titleMedium, color = if (bg.luminance() > .35f) Pult.OnAmber else Pult.Text) }
         }
@@ -295,7 +304,7 @@ private fun PatchList(patch: List<Fixture>) = LazyColumn(Modifier.fillMaxSize())
             }
             Column(horizontalAlignment = Alignment.End) {
                 Text("DMX ${f.dmx}–${f.dmx + f.footprint - 1}", style = MaterialTheme.typography.bodyLarge, color = Pult.Text)
-                Text("Universum ${f.universe}", style = MaterialTheme.typography.bodyMedium, color = Pult.TextDim)
+                Text(stringResource(R.string.universe, f.universe), style = MaterialTheme.typography.bodyMedium, color = Pult.TextDim)
             }
         }
     }
@@ -308,12 +317,12 @@ private fun Modifier.ruled() = drawBehind { drawRect(Pult.Line, Offset(0f, size.
 @Composable
 fun PlaybacksScreen(state: RemoteState, actions: RemoteActions) = Column(Modifier.fillMaxSize()) {
     Row(Modifier.padding(8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-        Key("Zurück", { actions.send("cs/playbacks/changePage/-1") }, Modifier.weight(1f))
-        Text("Seite ${state.playbackPage}", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, color = Pult.Text, textAlign = TextAlign.Center)
-        Key("Weiter", { actions.send("cs/playbacks/changePage/1") }, Modifier.weight(1f))
+        Key(stringResource(R.string.back), { actions.send("cs/playbacks/changePage/-1") }, Modifier.weight(1f))
+        Text(stringResource(R.string.page, state.playbackPage), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, color = Pult.Text, textAlign = TextAlign.Center)
+        Key(stringResource(R.string.next), { actions.send("cs/playbacks/changePage/1") }, Modifier.weight(1f))
     }
     val used = state.playbacks.filter { it.used }
-    if (used.isEmpty()) Hint("Auf dieser Seite liegen keine Playbacks.")
+    if (used.isEmpty()) Hint(stringResource(R.string.no_playbacks))
     else LazyVerticalGrid(
         GridCells.Adaptive(300.dp), contentPadding = PaddingValues(8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -333,10 +342,11 @@ private fun PlaybackRow(p: Playback, onGo: () -> Unit) {
             Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
         ) {
             Text("${p.number}", style = MaterialTheme.typography.titleLarge, color = Pult.Text)
-            Text(p.name.ifEmpty { "Ohne Namen" }, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, color = Pult.Text, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text("${(level * 100).roundToInt()} %", style = MaterialTheme.typography.bodyLarge, color = Pult.Text)
+            Text(p.name.ifEmpty { stringResource(R.string.unnamed) }, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, color = Pult.Text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(stringResource(R.string.percent, (level * 100).roundToInt()), style = MaterialTheme.typography.bodyLarge, color = Pult.Text)
         }
-        Key("GO", onGo, Modifier.width(76.dp).fillMaxHeight().semantics { contentDescription = "Playback ${p.number} starten" }, color = Pult.Go, style = MaterialTheme.typography.titleLarge)
+        val start = stringResource(R.string.playback_start, p.number)
+        Key("GO", onGo, Modifier.width(76.dp).fillMaxHeight().semantics { contentDescription = start }, color = Pult.Go, style = MaterialTheme.typography.titleLarge)
     }
 }
 
@@ -348,7 +358,7 @@ fun CuesScreen(state: RemoteState, actions: RemoteActions) = Column(Modifier.fil
     val active = state.cues.indexOfFirst { it.number == state.status.activeCue }
     LaunchedEffect(active) { if (active >= 0) scroll.animateScrollToItem((active - 2).coerceAtLeast(0)) }
 
-    if (state.cues.isEmpty()) Hint("Die Cue-Liste ist leer.", Modifier.weight(1f).fillMaxWidth())
+    if (state.cues.isEmpty()) Hint(stringResource(R.string.cues_empty), Modifier.weight(1f).fillMaxWidth())
     else LazyColumn(Modifier.weight(1f), scroll) {
         items(state.cues) { cue ->
             val on = cue.number == state.status.activeCue
@@ -360,11 +370,12 @@ fun CuesScreen(state: RemoteState, actions: RemoteActions) = Column(Modifier.fil
                 val ink = if (on) Pult.Amber else Pult.Text
                 Text(cue.number, Modifier.width(56.dp), style = MaterialTheme.typography.titleLarge, color = ink, maxLines = 1)
                 Column(Modifier.weight(1f)) {
-                    Text(cue.name.ifEmpty { "Ohne Namen" }, style = MaterialTheme.typography.bodyLarge, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (on || next) Text(if (on) "läuft" else "als Nächstes", style = MaterialTheme.typography.bodyMedium, color = Pult.TextDim)
+                    Text(cue.name.ifEmpty { stringResource(R.string.unnamed) }, style = MaterialTheme.typography.bodyLarge, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (on || next) Text(stringResource(if (on) R.string.cue_running else R.string.cue_next), style = MaterialTheme.typography.bodyMedium, color = Pult.TextDim)
                 }
                 Text(
-                    listOf("ein" to cue.fadeIn, "aus" to cue.fadeOut, "folgt" to cue.follow).filter { it.second.isNotEmpty() }.joinToString("  ") { "${it.first} ${it.second}" },
+                    listOf(R.string.fade_in to cue.fadeIn, R.string.fade_out to cue.fadeOut, R.string.follow to cue.follow)
+                        .filter { it.second.isNotEmpty() }.map { stringResource(it.first, it.second) }.joinToString("  "),
                     style = MaterialTheme.typography.bodyMedium, color = Pult.TextDim,
                 )
             }
@@ -372,9 +383,9 @@ fun CuesScreen(state: RemoteState, actions: RemoteActions) = Column(Modifier.fil
     }
     // Unten, wo der Daumen liegt
     Row(Modifier.background(Pult.Surface).padding(8.dp), Arrangement.spacedBy(8.dp)) {
-        Key("Zurück", { actions.send("cs/playback/goback") }, Modifier.weight(1f), height = 76.dp)
+        Key(stringResource(R.string.back), { actions.send("cs/playback/goback") }, Modifier.weight(1f), height = 76.dp)
         Key("GO", { actions.send("cs/playback/go") }, Modifier.weight(2f), color = Pult.Go, height = 76.dp, style = MaterialTheme.typography.headlineMedium)
-        Key("Pause", { actions.send("cs/playback/pause") }, Modifier.weight(1f), height = 76.dp)
+        Key(stringResource(R.string.pause), { actions.send("cs/playback/pause") }, Modifier.weight(1f), height = 76.dp)
     }
 }
 
@@ -394,35 +405,35 @@ fun ConsoleScreen(state: RemoteState, actions: RemoteActions) {
     ) {
         Text(
             when {
-                state.demo -> "Demo läuft, keine echte Konsole"
-                state.connected -> "Verbunden mit ${state.host}"
-                state.connecting -> "Verbinde mit ${state.host} …"
-                state.ownIp == null -> "Kein WLAN. Verbinde das Handy mit dem WLAN der Konsole."
-                state.host.isEmpty() -> "Noch keine Konsole verbunden"
-                else -> "Keine Antwort von ${state.host}"
+                state.demo -> stringResource(R.string.status_demo)
+                state.connected -> stringResource(R.string.status_connected, state.host)
+                state.connecting -> stringResource(R.string.connecting_to, state.host)
+                state.ownIp == null -> stringResource(R.string.status_no_wifi)
+                state.host.isEmpty() -> stringResource(R.string.status_none)
+                else -> stringResource(R.string.status_no_answer, state.host)
             },
             style = MaterialTheme.typography.titleLarge,
             color = if (state.demo) Pult.Amber else if (state.connected) Pult.Green else Pult.Text,
         )
-        if (state.demo) Key("Demo beenden", { actions.demo(false) }, Modifier.fillMaxWidth())
+        if (state.demo) Key(stringResource(R.string.demo_end), { actions.demo(false) }, Modifier.fillMaxWidth())
 
         Key(
-            if (state.searching) "Suche läuft …" else "Konsole suchen", { actions.search() }, Modifier.fillMaxWidth(),
+            stringResource(if (state.searching) R.string.searching else R.string.search_console), { actions.search() }, Modifier.fillMaxWidth(),
             color = Pult.Amber, enabled = !state.searching && state.ownIp != null, height = 56.dp,
         )
         state.found?.let { found ->
-            if (found.isEmpty()) Text("Nichts gefunden. Ist die Konsole an und im selben WLAN?", style = MaterialTheme.typography.bodyLarge, color = Pult.TextDim)
-            else if (found.size > 1) Text("Mehrere gefunden, bitte antippen:", style = MaterialTheme.typography.bodyLarge, color = Pult.TextDim)
+            if (found.isEmpty()) Text(stringResource(R.string.found_none), style = MaterialTheme.typography.bodyLarge, color = Pult.TextDim)
+            else if (found.size > 1) Text(stringResource(R.string.found_many), style = MaterialTheme.typography.bodyLarge, color = Pult.TextDim)
             found.forEach { ip -> Key(ip, { actions.connect(ip, state.port) }, Modifier.fillMaxWidth(), active = state.connected && !state.demo && ip == state.host, height = 56.dp) }
         }
 
-        Text("Oder Adresse eingeben", Modifier.padding(top = 8.dp), style = MaterialTheme.typography.titleMedium, color = Pult.Text)
+        Text(stringResource(R.string.enter_address), Modifier.padding(top = 8.dp), style = MaterialTheme.typography.titleMedium, color = Pult.Text)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             val digits = KeyboardOptions(keyboardType = KeyboardType.Decimal)
-            OutlinedTextField(host, { t -> host = t.replace(',', '.').filter { it.isDigit() || it == '.' }.take(15) }, Modifier.weight(2f), label = { Text("IP-Adresse") }, singleLine = true, keyboardOptions = digits)
-            OutlinedTextField(port, { t -> port = t.filter(Char::isDigit).take(5) }, Modifier.weight(1f), label = { Text("Port") }, singleLine = true, isError = portNumber == null, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+            OutlinedTextField(host, { t -> host = t.replace(',', '.').filter { it.isDigit() || it == '.' }.take(15) }, Modifier.weight(2f), label = { Text(stringResource(R.string.ip_address)) }, singleLine = true, keyboardOptions = digits)
+            OutlinedTextField(port, { t -> port = t.filter(Char::isDigit).take(5) }, Modifier.weight(1f), label = { Text(stringResource(R.string.port)) }, singleLine = true, isError = portNumber == null, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
         }
-        Key("Verbinden", { focus.clearFocus(); actions.connect(host, portNumber!!) }, Modifier.fillMaxWidth(), enabled = validHost && portNumber != null)
-        if (!state.demo) Key("Demo ohne Konsole", { actions.demo(true) }, Modifier.fillMaxWidth())
+        Key(stringResource(R.string.connect), { focus.clearFocus(); actions.connect(host, portNumber!!) }, Modifier.fillMaxWidth(), enabled = validHost && portNumber != null)
+        if (!state.demo) Key(stringResource(R.string.demo_start), { actions.demo(true) }, Modifier.fillMaxWidth())
     }
 }

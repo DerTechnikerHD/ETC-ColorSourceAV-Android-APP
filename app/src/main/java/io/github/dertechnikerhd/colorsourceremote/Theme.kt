@@ -16,6 +16,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -91,6 +92,7 @@ fun Key(
     style: TextStyle = MaterialTheme.typography.labelLarge,
 ) {
     val lit = active == true
+    val lamp = stringResource(if (lit) R.string.on else R.string.off)
     val bg = if (lit) activeColor else color
     Box(
         modifier
@@ -98,7 +100,7 @@ fun Key(
             .clip(KeyShape)
             .background(if (enabled) bg else Pult.Surface)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .semantics { if (active != null) stateDescription = if (active) "an" else "aus" }
+            .semantics { if (active != null) stateDescription = lamp }
             .padding(horizontal = 5.dp),
         Alignment.Center,
     ) {

@@ -17,8 +17,8 @@ android {
         applicationId = "io.github.dertechnikerhd.colorsourceremote"
         minSdk = 26
         targetSdk = 36
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "0.3.0"
     }
     signingConfigs {
         if (!signing.isEmpty) create("release") {
@@ -38,10 +38,18 @@ android {
         }
     }
     buildFeatures { compose = true }
+    // Deutsch und Englisch, ab Android 13 auch einzeln für die App wählbar
+    androidResources {
+        generateLocaleConfig = true
+        localeFilters += listOf("en", "de")
+    }
     testOptions {
         unitTests {
             isIncludeAndroidResources = true
-            all { it.systemProperty("shots", System.getProperty("shots") ?: "") }
+            all {
+                it.systemProperty("shots", System.getProperty("shots") ?: "")
+                it.maxParallelForks = 2
+            }
         }
     }
 }

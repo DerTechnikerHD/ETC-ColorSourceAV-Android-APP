@@ -12,7 +12,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35])
+@Config(sdk = [35], qualifiers = "de")
 class ConsoleTest {
     private fun waitFor(what: String, seconds: Int = 8, check: () -> Boolean) {
         val end = System.currentTimeMillis() + seconds * 1000

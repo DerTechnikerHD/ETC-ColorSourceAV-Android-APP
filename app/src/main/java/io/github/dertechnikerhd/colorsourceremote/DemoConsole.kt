@@ -3,17 +3,21 @@ package io.github.dertechnikerhd.colorsourceremote
 import android.graphics.Color
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.Locale
 
 /** Nachgestellte Konsole: zum Ausprobieren ohne Gerät und für die Tests. */
 class DemoConsole {
+    private val german = Locale.getDefault().language == "de"
     private class Ch(var level: Int, var rgb: Int, var selected: Boolean = false)
 
     private val models = listOf("ColorSource Spot", "ColorSource PAR", "ColorSource Linear", "Beam 230")
     private val channels = List(24) { i ->
         Ch(if (i % 6 == 5) 0 else (i * 37 + 40) % 101, Color.HSVToColor(floatArrayOf(i * 47f % 360, if (i % 4 == 0) 0.15f else 0.8f, 1f)))
     }
-    private val cues = listOf("Einlass", "Begrüßung", "Bühne warm", "Solo links", "Gegenlicht blau", "Übergang", "Finale", "Applaus", "Saallicht")
-    private val playbacks = listOf("Publikum", "Bühne warm", "Bühne kalt", "Solo", "Nebel", "Effekt", "Rückwand", "Rednerpult")
+    private val cues = if (german) listOf("Einlass", "Begrüßung", "Bühne warm", "Solo links", "Gegenlicht blau", "Übergang", "Finale", "Applaus", "Saallicht")
+        else listOf("Doors open", "Welcome", "Stage warm", "Solo left", "Backlight blue", "Transition", "Finale", "Applause", "House lights")
+    private val playbacks = if (german) listOf("Publikum", "Bühne warm", "Bühne kalt", "Solo", "Nebel", "Effekt", "Rückwand", "Rednerpult")
+        else listOf("Audience", "Stage warm", "Stage cool", "Solo", "Haze", "Effect", "Backdrop", "Lectern")
     private val flags = mutableMapOf("blackout" to false, "audiomute" to false, "videooff" to false, "mediapause" to false)
     private var cue = 2
     private var page = 1
@@ -58,7 +62,7 @@ class DemoConsole {
 
     private fun data(what: String?): String? = when (what) {
         "status" -> JSONObject(mapOf(
-            "fileName" to "Frühlingskonzert (Demo)", "activeCue" to "${cue + 1}",
+            "fileName" to if (german) "Frühlingskonzert (Demo)" else "Spring Concert (Demo)", "activeCue" to "${cue + 1}",
             "pendingCue" to if (cue < cues.lastIndex) "${cue + 2}" else "",
             "blackout" to flags["blackout"], "audioMuted" to flags["audiomute"],
             "videoOff" to flags["videooff"], "mediaPaused" to flags["mediapause"],

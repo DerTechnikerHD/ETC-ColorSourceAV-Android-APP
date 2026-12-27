@@ -15,6 +15,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -23,11 +24,11 @@ import androidx.compose.ui.unit.dp
 
 private val Tab.label
     get() = when (this) {
-        Tab.Channels -> "Kanäle"
-        Tab.Stage -> "Bühne"
-        Tab.Playbacks -> "Playbacks"
-        Tab.Cues -> "Cues"
-        Tab.Console -> "Konsole"
+        Tab.Channels -> R.string.tab_channels
+        Tab.Stage -> R.string.tab_stage
+        Tab.Playbacks -> R.string.tab_playbacks
+        Tab.Cues -> R.string.tab_cues
+        Tab.Console -> R.string.tab_console
     }
 
 @Composable
@@ -84,11 +85,12 @@ private fun Page(state: RemoteState, actions: RemoteActions, wide: Boolean, regl
 private fun ShowName(state: RemoteState, modifier: Modifier) {
     Row(modifier, Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
         val color = if (state.connected) Pult.Green else Pult.Red
-        Box(Modifier.size(12.dp).semantics { contentDescription = if (state.connected) "verbunden" else "nicht verbunden" }.drawBehind { drawCircle(color) })
+        val info = stringResource(if (state.connected) R.string.connected else R.string.not_connected)
+        Box(Modifier.size(12.dp).semantics { contentDescription = info }.drawBehind { drawCircle(color) })
         Text(
             when {
-                !state.connected -> "Keine Konsole"
-                state.status.show.isEmpty() -> "Unbenannte Show"
+                !state.connected -> stringResource(R.string.no_console)
+                state.status.show.isEmpty() -> stringResource(R.string.unnamed_show)
                 else -> state.status.show
             },
             style = MaterialTheme.typography.titleLarge, color = Pult.Text, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -101,10 +103,10 @@ private fun MasterKeys(state: RemoteState, actions: RemoteActions, modifier: Mod
     val s = state.status
     val on = state.connected
     val small = MaterialTheme.typography.bodyMedium
-    Key("Ton aus", { actions.send("cs/key/audiomute") }, modifier, active = on && s.audioMuted, enabled = on, style = small)
-    Key("Video aus", { actions.send("cs/key/videooff") }, modifier, active = on && s.videoOff, enabled = on, style = small)
-    Key("Pause", { actions.send("cs/key/mediapause") }, modifier, active = on && s.mediaPaused, enabled = on, style = small)
-    Key("Blackout", { actions.send("cs/key/blackout") }, modifier, color = Pult.RedDim, active = on && s.blackout, activeColor = Pult.Red, enabled = on, style = small)
+    Key(stringResource(R.string.audio_off), { actions.send("cs/key/audiomute") }, modifier, active = on && s.audioMuted, enabled = on, style = small)
+    Key(stringResource(R.string.video_off), { actions.send("cs/key/videooff") }, modifier, active = on && s.videoOff, enabled = on, style = small)
+    Key(stringResource(R.string.pause), { actions.send("cs/key/mediapause") }, modifier, active = on && s.mediaPaused, enabled = on, style = small)
+    Key(stringResource(R.string.blackout), { actions.send("cs/key/blackout") }, modifier, color = Pult.RedDim, active = on && s.blackout, activeColor = Pult.Red, enabled = on, style = small)
 }
 
 @Composable
@@ -121,7 +123,7 @@ private fun NavItem(tab: Tab, active: Boolean, side: Boolean, modifier: Modifier
         Arrangement.spacedBy(5.dp, Alignment.CenterVertically), Alignment.CenterHorizontally,
     ) {
         Box(Modifier.size(24.dp).drawBehind { icon(tab, ink) })
-        FitText(tab.label, if (active) Pult.Text else Pult.TextDim, MaterialTheme.typography.labelMedium)
+        FitText(stringResource(tab.label), if (active) Pult.Text else Pult.TextDim, MaterialTheme.typography.labelMedium)
     }
 }
 
