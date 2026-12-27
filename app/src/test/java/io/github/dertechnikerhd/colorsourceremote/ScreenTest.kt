@@ -43,6 +43,7 @@ class ScreenTest {
         override fun connect(host: String, port: Int) { demo.log += "connect $host $port" }
         override fun search() { demo.log += "search" }
         override fun demo(on: Boolean) { demo.log += "demo $on" }
+        override fun report() = "Testbericht"
     }
 
     private fun t(id: Int, vararg args: Any) = rule.activity.getString(id, *args)
@@ -175,6 +176,24 @@ class ScreenTest {
         rule.onNodeWithText(t(R.string.demo_start)).performClick()
         assertTrue("demo true" in demo.log)
     }
+
+    private fun trouble(prefix: String) {
+        state.value = RemoteState(tab = Tab.Console, ownIp = "192.168.4.7", host = "192.168.4.20", vpn = true, found = emptyList())
+        rule.setContent { RemoteTheme { RemoteApp(state.value, actions) } }
+        rule.onNodeWithText(t(R.string.hint_vpn)).assertIsDisplayed()
+        shot("${prefix}_fehler_oben")
+        rule.onNodeWithText(t(R.string.report_share)).performScrollTo()
+        shot("${prefix}_fehler_unten")
+        rule.onNodeWithText(t(R.string.report_share)).performClick()
+        val chooser = org.robolectric.Shadows.shadowOf(rule.activity).nextStartedActivity
+        @Suppress("DEPRECATION") val send = chooser.getParcelableExtra<android.content.Intent>(android.content.Intent.EXTRA_INTENT)!!
+        assertEquals("Testbericht", send.getStringExtra(android.content.Intent.EXTRA_TEXT))
+        state.value = state.value.copy(problem = Problem.NotAConsole)
+        rule.onNodeWithText(t(R.string.status_not_console, "192.168.4.20")).assertExists()
+    }
+
+    @Test fun `Fehlerhilfe deutsch`() = trouble("de")
+    @Test @Config(qualifiers = "en-w380dp-h800dp-xhdpi") fun `Fehlerhilfe englisch`() = trouble("en")
 
     private fun language(expected: String, demoShow: String) {
         refresh()

@@ -2,6 +2,8 @@ package io.github.dertechnikerhd.colorsourceremote
 
 import android.app.Application
 import android.content.Context
+import android.net.Network
+import android.os.Build
 import android.os.SystemClock
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -17,6 +19,9 @@ import kotlinx.coroutines.withContext
 
 enum class Tab { Channels, Stage, Playbacks, Cues, Console }
 
+/** Warum es keine Verbindung gibt. */
+enum class Problem { NoAnswer, NotAConsole }
+
 data class RemoteState(
     val tab: Tab = Tab.Channels,
     val connected: Boolean = false,
@@ -25,6 +30,8 @@ data class RemoteState(
     val host: String = "",
     val port: Int = 8080,
     val ownIp: String? = null,
+    val problem: Problem = Problem.NoAnswer,
+    val vpn: Boolean = false,
     val searching: Boolean = false,
     val found: List<String>? = null,
     val status: Status = Status(),
@@ -51,11 +58,18 @@ interface RemoteActions {
     fun connect(host: String, port: Int)
     fun search()
     fun demo(on: Boolean)
+    /** Fehlerbericht als Text. */
+    fun report(): String
 }
 
-class RemoteViewModel(app: Application) : AndroidViewModel(app), RemoteActions {
+class RemoteViewModel @JvmOverloads constructor(
+    app: Application,
+    private val routesOver: (Network?) -> List<Route> = ::routesOver,
+) : AndroidViewModel(app), RemoteActions {
     private val prefs = app.getSharedPreferences("console", Context.MODE_PRIVATE)
     private val tracker = LanTracker(app)
+    private val report = Report()
+    @Volatile private var routeName = ""   // Weg, auf dem der Status zuletzt ankam
     private val _state = MutableStateFlow(
         RemoteState(host = prefs.getString("host", "")!!, port = prefs.getInt("port", 8080))
     )
@@ -89,7 +103,11 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app), RemoteActions {
             viewModelScope.launch { pollView() },
             viewModelScope.launch { sendLoop() },
             viewModelScope.launch { searchWhenOffline() },
-            viewModelScope.launch { tracker.lan.collect { l -> _state.update { it.copy(ownIp = l.ownIp) }; checkNow = true } },
+            viewModelScope.launch { tracker.lan.collect { l ->
+                report.note("network", "own address ${l.ownIp ?: "none, no Wi-Fi or cable"}")
+                _state.update { it.copy(ownIp = l.ownIp) }
+                checkNow = true
+            } },
         )
     }
 
@@ -116,7 +134,40 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app), RemoteActions {
 
     private suspend fun get(path: String): String? = withContext(Dispatchers.IO) {
         val s = _state.value
-        demo?.handle(path) ?: if (s.demo || s.host.isEmpty()) null else httpGet(tracker.lan.value.network, s.host, s.port, path)
+        demo?.let { return@withContext it.handle(path) }
+        if (s.demo || s.host.isEmpty()) return@withContext null
+        // Nur der erprobte Weg: Ein Befehl darf nicht doppelt ankommen
+        val route = routes().first()
+        val reply = httpGet(route, s.host, s.port, path)
+        val topic = path.split('/').take(if (path.startsWith("cs/get")) 3 else 2).joinToString("/")
+        if (reply.body == null) report.note(topic, reply.problem)
+        else if (path.startsWith("cs/get")) report.sample(path, reply.body)
+        reply.body
+    }
+
+    /** Alle Wege, der erprobte zuerst. */
+    private fun routes() = routesOver(tracker.lan.value.network).sortedByDescending { it.name == routeName }
+
+    /** Fragt den Status auf jedem Weg ab, bis eine Konsole antwortet. */
+    private suspend fun askStatus(): Pair<Status?, Problem> = withContext(Dispatchers.IO) {
+        val s = _state.value
+        demo?.let { return@withContext it.handle("cs/get/status")?.let(::parseStatus) to Problem.NoAnswer }
+        var problem = Problem.NoAnswer
+        if (s.demo || s.host.isEmpty()) return@withContext null to problem
+        for (route in routes()) {
+            val reply = httpGet(route, s.host, s.port, "cs/get/status")
+            val status = reply.body?.let(::parseStatus)
+            val topic = "status of ${s.host}:${s.port} via ${route.name}"
+            if (status != null) {
+                routeName = route.name
+                report.note(topic, "ok")
+                report.sample("cs/get/status", reply.body)
+                return@withContext status to problem
+            }
+            if (reply.answered) problem = Problem.NotAConsole
+            report.note(topic, reply.body?.let { "unexpected answer: " + it.brief(800) } ?: reply.problem)
+        }
+        null to problem
     }
 
     private suspend fun pollStatus() {
@@ -124,7 +175,8 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app), RemoteActions {
         while (true) {
             checkNow = false
             val before = _state.value
-            val status = get("cs/get/status")?.let(::parseStatus)
+            val (status, problem) = askStatus()
+            val vpn = status == null && tracker.vpn()
             val now = _state.value
             // Adresse inzwischen geändert: Antwort gehört zur alten Konsole
             if (now.host == before.host && now.port == before.port && now.demo == before.demo) {
@@ -133,7 +185,7 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app), RemoteActions {
                 // Eine einzelne verlorene Antwort trennt noch nicht
                 val lost = status == null && (misses >= 2 || !now.connected)
                 if (lost) { patchKnown = false; clearQueue() }
-                _state.update { it.copy(connected = it.connected && !lost || status != null, connecting = false, status = status ?: it.status) }
+                _state.update { it.copy(connected = it.connected && !lost || status != null, connecting = false, status = status ?: it.status, problem = problem, vpn = vpn) }
             }
             if (!visible && SystemClock.elapsedRealtime() - lastAnswer > GIVE_UP_MS) return stop()
             var waited = 0
@@ -203,6 +255,7 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app), RemoteActions {
         clearQueue()
         demo = null
         patchKnown = false
+        report.newConnection()
         prefs.edit().putString("host", host).putInt("port", port).apply()
         _state.update { cleared(it).copy(host = host, port = port, connecting = true) }
         checkNow = true
@@ -228,11 +281,27 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app), RemoteActions {
         val ip = lan.ownIp
         if (ip == null || _state.value.searching) return
         _state.update { it.copy(searching = true, found = null) }
-        val hits = findConsoles(lan.network, neighbours(ip), _state.value.port)
+        var hits = emptyList<String>()
+        for (route in routesOver(lan.network)) {
+            hits = findConsoles(route, neighbours(ip), _state.value.port, report)
+            if (hits.isNotEmpty()) break
+        }
         _state.update { it.copy(searching = false, found = hits) }
         // Nur bei einem eindeutigen Treffer von selbst verbinden
         val s = _state.value
         if (hits.size == 1 && !s.connected && !s.demo) connect(hits[0], s.port)
+    }
+
+    override fun report(): String {
+        val app = getApplication<Application>()
+        val version = runCatching { app.packageManager.getPackageInfo(app.packageName, 0).versionName }.getOrNull()
+        val s = _state.value
+        return """
+            ETC ColorSource AV Remote $version
+            Android ${Build.VERSION.RELEASE}, ${Build.MANUFACTURER} ${Build.MODEL}
+            Own address: ${s.ownIp ?: "none"}, VPN: ${if (tracker.vpn()) "on" else "off"}
+            Console: ${s.host.ifEmpty { "none" }}:${s.port}, connected: ${if (s.demo) "demo" else if (s.connected) "yes" else "no"}
+        """.trimIndent() + "\n\n" + report.text()
     }
 
     private suspend fun searchWhenOffline() {

@@ -79,4 +79,9 @@
     <string name="wheel_minus">%1$s minus</string>
     <string name="no_pan_tilt">Ohne Pan und Tilt</string>
     <string name="done">Fertig</string>
+    <string name="status_not_console">%1$s antwortet, aber nicht wie eine ColorSource AV</string>
+    <string name="hint_vpn">Ein VPN ist an. Klappt die Verbindung nicht, schalte es aus oder erlaube in der VPN-App den Zugriff aufs lokale Netz.</string>
+    <string name="report_title">Klappt etwas nicht?</string>
+    <string name="report_text">Der Bericht zeigt, woran es liegt. Er enthält Netzadressen, das Handymodell und Namen aus der Show. Verschickt wird er nur, wenn du ihn teilst.</string>
+    <string name="report_share">Bericht teilen</string>
 </resources>

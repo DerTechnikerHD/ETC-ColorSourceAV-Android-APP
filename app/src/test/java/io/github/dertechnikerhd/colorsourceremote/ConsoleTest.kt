@@ -2,6 +2,7 @@ package io.github.dertechnikerhd.colorsourceremote
 
 import android.app.Application
 import android.os.Looper
+import java.net.SocketException
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test
@@ -25,12 +26,58 @@ class ConsoleTest {
 
     private fun model() = RemoteViewModel(RuntimeEnvironment.getApplication() as Application)
 
+    private val direct = routesOver(null).single()
+
+    /** So lehnt Android ab, wenn ein VPN den direkten Weg ins WLAN verbietet. */
+    private val blocked = Route("Wi-Fi", { throw SocketException("Binding socket to network 101 failed: EPERM") }) {
+        throw SocketException("Binding socket to network 101 failed: EPERM")
+    }
+
+    @Test fun `VPN sperrt den direkten Weg, Verbindung und Befehle laufen trotzdem`() {
+        val demo = DemoConsole()
+        FakeServer(demo::handle).use { server ->
+            val m = RemoteViewModel(RuntimeEnvironment.getApplication() as Application) { listOf(blocked, direct) }
+            m.start()
+            m.connect("127.0.0.1", server.port)
+            waitFor("Kanäle") { m.state.value.connected && m.state.value.channels.size == 24 }
+            m.send("cs/playback/go")
+            waitFor("GO") { "cs/playback/go" in demo.log }
+            Thread.sleep(300)
+            assertEquals("genau einmal", 1, demo.log.count { it == "cs/playback/go" })
+            val text = m.report()
+            assertTrue(text, "via Wi-Fi: SocketException: Binding socket to network 101 failed: EPERM" in text && "via default: ok" in text)
+            assertTrue(text, "cs/get/channels sample" in text)
+            m.stop()
+        }
+    }
+
+    @Test fun `Unerwartete Antwort wird benannt und steht im Bericht`() {
+        FakeServer { "{\"cue\": 5}" }.use { server ->
+            val m = model()
+            m.start()
+            m.connect("127.0.0.1", server.port)
+            waitFor("Problem") { m.state.value.problem == Problem.NotAConsole }
+            assertFalse(m.state.value.connected)
+            assertTrue(m.report(), "unexpected answer: {\"cue\": 5}" in m.report())
+            m.stop()
+        }
+        FakeServer { null }.use { assertEquals(Reply(null, "HTTP 404", true), httpGet(direct, "127.0.0.1", it.port, "cs/get/status")) }
+    }
+
+    @Test fun `Bericht wiederholt sich nicht und bleibt kurz`() {
+        val r = Report()
+        repeat(50) { r.note("status", "timeout") }
+        assertEquals(1, r.text().lines().size)
+        repeat(200) { r.note("status", "$it") }
+        assertEquals(80, r.text().lines().size)
+    }
+
     @Test fun `Suche findet nur echte Konsolen`() = runBlocking {
         FakeServer(DemoConsole()::handle).use { real ->
-            assertEquals(listOf("127.0.0.1"), findConsoles(null, listOf("127.0.0.1"), real.port))
+            assertEquals(listOf("127.0.0.1"), findConsoles(direct, listOf("127.0.0.1"), real.port))
         }
-        FakeServer { "<html>Router</html>" }.use { assertEquals(emptyList<String>(), findConsoles(null, listOf("127.0.0.1"), it.port)) }
-        FakeServer { "{\"ok\":true}" }.use { assertEquals(emptyList<String>(), findConsoles(null, listOf("127.0.0.1"), it.port)) }
+        FakeServer { "<html>Router</html>" }.use { assertEquals(emptyList<String>(), findConsoles(direct, listOf("127.0.0.1"), it.port)) }
+        FakeServer { "{\"ok\":true}" }.use { assertEquals(emptyList<String>(), findConsoles(direct, listOf("127.0.0.1"), it.port)) }
     }
 
     @Test fun `Suche deckt das ganze Netz ohne eigene Adresse ab`() {

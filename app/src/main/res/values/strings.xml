@@ -80,4 +80,9 @@
     <string name="wheel_minus">%1$s minus</string>
     <string name="no_pan_tilt">No pan or tilt</string>
     <string name="done">Done</string>
+    <string name="status_not_console">%1$s answers, but not like a ColorSource AV</string>
+    <string name="hint_vpn">A VPN is on. If you can’t connect, turn it off or allow local network access in the VPN app.</string>
+    <string name="report_title">Problems?</string>
+    <string name="report_text">The report shows what went wrong. It contains network addresses, the phone model and names from the show. It is only sent if you share it.</string>
+    <string name="report_share">Share report</string>
 </resources>

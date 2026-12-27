@@ -30,6 +30,7 @@ auswählen.
 - Hält die Verbindung auch minimiert, bis man sie trennt oder die App schließt
 - Deutsch und Englisch, automatisch nach der Sprache des Handys
 - Demo-Modus zum Ausprobieren ohne Konsole
+- Fehlerbericht zum Teilen, falls die Verbindung nicht klappt
 
 Die Bilder zeigen den Demo-Modus.
 
@@ -41,6 +42,17 @@ Version dort veröffentlicht ist. Ohne Konsole hilft „Demo ohne Konsole“ zum
 
 Inoffizielles Projekt, nicht von ETC. Passend dazu gibt es eine
 [Fernbedienung mit eigenem Display](https://github.com/DerTechnikerHD/ETC-ColorSourceAV-Remote).
+
+## Klappt etwas nicht? / Problems?
+
+Auf der Seite „Konsole“ ganz unten „Bericht teilen“ antippen und den Text als
+[Issue](https://github.com/DerTechnikerHD/ETC-ColorSourceAV-Android-APP/issues) schicken. Er enthält
+Netzadressen, das Handymodell und Namen aus der Show, also vorher kurz durchsehen. Läuft ein VPN,
+hilft es oft, es auszuschalten.
+
+*On the “Console” page, tap “Share report” at the bottom and post the text as an issue. It contains
+network addresses, your phone model and names from the show, so please check it first. If a VPN is
+on, try turning it off.*
 
 ## Bauen
 

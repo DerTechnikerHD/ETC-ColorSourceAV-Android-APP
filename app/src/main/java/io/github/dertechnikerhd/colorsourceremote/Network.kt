@@ -11,6 +11,8 @@ import java.net.Inet4Address
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.net.URL
+import java.net.URLConnection
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -47,22 +49,46 @@ class LanTracker(context: Context) {
         runCatching { manager.requestNetwork(request, callback) }
     }
 
+    /** Läuft der Datenverkehr dieser App durch ein VPN? */
+    fun vpn() = runCatching {
+        manager.getNetworkCapabilities(manager.activeNetwork)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
+    }.getOrNull() == true
+
     fun stop() { runCatching { manager.unregisterNetworkCallback(callback) } }
 }
 
-/** HTTP GET, wie es die Konsole erwartet. null = keine Antwort. */
-fun httpGet(network: Network?, host: String, port: Int, path: String): String? = runCatching {
-    val url = URL("http", host, port, "/" + path.trimStart('/'))
-    val c = (network?.openConnection(url) ?: url.openConnection()) as HttpURLConnection
+/** Ein Weg zur Konsole. */
+class Route(val name: String, val open: (URL) -> URLConnection, val socket: () -> Socket)
+
+/**
+ * Zuerst direkt über das WLAN, dann über den Standardweg des Handys. Läuft ein VPN, kann es
+ * Apps den direkten Weg verbieten. Der Browser nimmt den Standardweg und kommt trotzdem durch.
+ */
+fun routesOver(network: Network?): List<Route> = listOfNotNull(
+    network?.let { n -> Route("Wi-Fi", n::openConnection) { n.socketFactory.createSocket() } },
+    Route("default", URL::openConnection) { Socket() },
+)
+
+/** body = null: keine brauchbare Antwort, problem sagt warum. answered = überhaupt eine HTTP-Antwort. */
+data class Reply(val body: String?, val problem: String = "", val answered: Boolean = body != null)
+
+private fun Throwable.brief() = "${javaClass.simpleName}: $message"
+
+/** HTTP GET, wie es die Konsole erwartet. */
+fun httpGet(route: Route, host: String, port: Int, path: String): Reply = try {
+    val c = route.open(URL("http", host, port, "/" + path.trimStart('/'))) as HttpURLConnection
     c.connectTimeout = 1500
     c.readTimeout = 2000
     c.setRequestProperty("Accept", "application/json")
     try {
-        if (c.responseCode == 200) c.inputStream.bufferedReader().readText() else null
+        val code = c.responseCode
+        if (code == 200) Reply(c.inputStream.bufferedReader().readText()) else Reply(null, "HTTP $code", answered = true)
     } finally {
         c.disconnect()
     }
-}.getOrNull()
+} catch (e: Exception) {
+    Reply(null, e.brief())
+}
 
 /** Alle Adressen im eigenen Netzabschnitt außer der eigenen. */
 fun neighbours(ownIp: String): List<String> {
@@ -71,16 +97,27 @@ fun neighbours(ownIp: String): List<String> {
 }
 
 /** Sucht Konsolen. Wer auf dem Port antwortet, muss sich mit seinem Status ausweisen. */
-suspend fun findConsoles(network: Network?, hosts: List<String>, port: Int): List<String> = coroutineScope {
+suspend fun findConsoles(route: Route, hosts: List<String>, port: Int, report: Report = Report()): List<String> = coroutineScope {
     val slots = Semaphore(48)
-    hosts.map { host ->
-        async(Dispatchers.IO) { slots.withPermit { host.takeIf { isConsole(network, it, port) } } }
+    val errors = ConcurrentHashMap<String, Int>()
+    val hits = hosts.map { host ->
+        async(Dispatchers.IO) { slots.withPermit { host.takeIf { isConsole(route, it, port, report, errors) } } }
     }.awaitAll().filterNotNull()
+    val usual = errors.maxByOrNull { it.value }?.let { ", mostly ${it.key} (${it.value}x)" }.orEmpty()
+    report.note("search via ${route.name}", "${hosts.size} addresses on port $port, ${hosts.size - errors.values.sum()} open, consoles: $hits$usual")
+    hits
 }
 
-private fun isConsole(network: Network?, host: String, port: Int): Boolean {
-    val open = runCatching {
-        (network?.socketFactory?.createSocket() ?: Socket()).use { it.connect(InetSocketAddress(host, port), 700) }
-    }.isSuccess
-    return open && httpGet(network, host, port, "cs/get/status")?.let(::parseStatus) != null
+private fun isConsole(route: Route, host: String, port: Int, report: Report, errors: ConcurrentHashMap<String, Int>): Boolean {
+    try {
+        route.socket().use { it.connect(InetSocketAddress(host, port), 700) }
+    } catch (e: Exception) {
+        // Adresse und Nummern weg, damit sich gleiche Fehler zählen lassen
+        errors.merge(e.brief().replace(Regex("\\d+"), "#").brief(120), 1, Int::plus)
+        return false
+    }
+    val reply = httpGet(route, host, port, "cs/get/status")
+    if (reply.body?.let(::parseStatus) != null) return true
+    report.note("found $host via ${route.name}", "not a console: " + (reply.body?.brief(300) ?: reply.problem))
+    return false
 }

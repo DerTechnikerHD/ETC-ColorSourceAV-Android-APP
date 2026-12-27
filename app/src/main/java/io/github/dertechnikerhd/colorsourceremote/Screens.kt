@@ -1,5 +1,6 @@
 package io.github.dertechnikerhd.colorsourceremote
 
+import android.content.Intent
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -34,6 +35,7 @@ import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -76,10 +78,12 @@ fun Offline(state: RemoteState, actions: RemoteActions) {
                 state.searching -> stringResource(R.string.offline_searching)
                 state.host.isEmpty() -> stringResource(R.string.offline_none)
                 state.connecting -> stringResource(R.string.connecting_to, state.host)
+                state.problem == Problem.NotAConsole -> stringResource(R.string.status_not_console, state.host)
                 else -> stringResource(R.string.offline_no_answer, state.host)
             },
             style = MaterialTheme.typography.titleMedium, color = Pult.Text, textAlign = TextAlign.Center,
         )
+        if (state.vpn) Text(stringResource(R.string.hint_vpn), style = MaterialTheme.typography.bodyLarge, color = Pult.Amber, textAlign = TextAlign.Center)
         Key(stringResource(R.string.set_up_console), { actions.open(Tab.Console) }, Modifier.widthIn(min = 240.dp), color = Pult.Amber)
         Key(stringResource(R.string.demo_start), { actions.demo(true) }, Modifier.widthIn(min = 240.dp))
     }
@@ -394,6 +398,7 @@ fun CuesScreen(state: RemoteState, actions: RemoteActions) = Column(Modifier.fil
 @Composable
 fun ConsoleScreen(state: RemoteState, actions: RemoteActions) {
     val focus = LocalFocusManager.current
+    val context = LocalContext.current
     var host by rememberSaveable(state.host) { mutableStateOf(state.host) }
     var port by rememberSaveable(state.port) { mutableStateOf("${state.port}") }
     val portNumber = port.toIntOrNull()?.takeIf { it in 1..65535 }
@@ -410,11 +415,13 @@ fun ConsoleScreen(state: RemoteState, actions: RemoteActions) {
                 state.connecting -> stringResource(R.string.connecting_to, state.host)
                 state.ownIp == null -> stringResource(R.string.status_no_wifi)
                 state.host.isEmpty() -> stringResource(R.string.status_none)
+                state.problem == Problem.NotAConsole -> stringResource(R.string.status_not_console, state.host)
                 else -> stringResource(R.string.status_no_answer, state.host)
             },
             style = MaterialTheme.typography.titleLarge,
             color = if (state.demo) Pult.Amber else if (state.connected) Pult.Green else Pult.Text,
         )
+        if (state.vpn && !state.connected) Text(stringResource(R.string.hint_vpn), style = MaterialTheme.typography.bodyLarge, color = Pult.Amber)
         if (state.demo) Key(stringResource(R.string.demo_end), { actions.demo(false) }, Modifier.fillMaxWidth())
 
         Key(
@@ -435,5 +442,12 @@ fun ConsoleScreen(state: RemoteState, actions: RemoteActions) {
         }
         Key(stringResource(R.string.connect), { focus.clearFocus(); actions.connect(host, portNumber!!) }, Modifier.fillMaxWidth(), enabled = validHost && portNumber != null)
         if (!state.demo) Key(stringResource(R.string.demo_start), { actions.demo(true) }, Modifier.fillMaxWidth())
+
+        Text(stringResource(R.string.report_title), Modifier.padding(top = 8.dp), style = MaterialTheme.typography.titleMedium, color = Pult.Text)
+        Text(stringResource(R.string.report_text), style = MaterialTheme.typography.bodyLarge, color = Pult.TextDim)
+        Key(stringResource(R.string.report_share), {
+            val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, actions.report())
+            context.startActivity(Intent.createChooser(send, null))
+        }, Modifier.fillMaxWidth())
     }
 }
