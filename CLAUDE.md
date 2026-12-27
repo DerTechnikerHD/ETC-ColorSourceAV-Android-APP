@@ -12,7 +12,9 @@ Android-App (Kotlin, Jetpack Compose) zur Steuerung der ETC ColorSource AV. Schw
 - `DemoConsole.kt` nachgestellte Konsole, für Demo-Modus und Tests.
 - `App.kt`, `Screens.kt`, `Theme.kt` Oberfläche. Ab 600 dp Breite Navigation links und Regler rechts.
 
-Playback-Pegel setzt `cs/playback/N/level/0.0–1.0` laut [ETC-Befehlsliste](https://www.etcconnect.com/webdocs/Controls/ColorSourceAV_onlinehelp/en/Content/CommandsOSC.html), über `slide()` mit eigenem Schlüssel je Playback. Noch nicht an echter Konsole erprobt. N ist dort „1–20 oder 1–40 je nach Modell“. Ob das die angezeigte Seite meint, steht dort nicht; die App nimmt es an, wie schon bei `execute`. Der Fader in `PlaybackRow` zieht relativ zum jetzigen Pegel und reagiert nicht auf Antippen, damit Scrollen und Danebengreifen kein Licht verstellen.
+Playback-Pegel setzt `cs/playback/N/level/0.0–1.0` laut [ETC-Befehlsliste](https://www.etcconnect.com/webdocs/Controls/ColorSourceAV_onlinehelp/en/Content/CommandsOSC.html), über `slide()` mit eigenem Schlüssel je Playback. Noch nicht an echter Konsole erprobt. N ist dort „1–20 oder 1–40 je nach Modell“. Ob das die angezeigte Seite meint, steht dort nicht; die App nimmt es an, auch bei GO. Der Fader in `PlaybackRow` zieht relativ zum jetzigen Pegel und reagiert nicht auf Antippen, damit Scrollen und Danebengreifen kein Licht verstellen.
+
+GO am Playback schickt `activate` und danach `execute`. Laut ETC-Hilfe zum [Playback Toy](https://www.etcconnect.com/webdocs/Controls/ColorSourceAV_onlinehelp/en/Content/ButtonPlaybackToy.html) startet das eine nur die Helligkeit, das andere nur Farbe, Position usw. Vorher ging nur `execute` raus, und ein Tester meldete, dass Playbacks am echten Pult nichts tun. Vermutlich war das der Grund, die neue Folge ist dort noch nicht erprobt.
 
 `clearselection` hebt die Auswahl auf, `clearchannels` macht das Licht aus.
 Bauen und Testen: siehe `README.md`. Java 17 liegt unter `~/.local/share/jdk-17` (`JAVA_HOME` setzen).

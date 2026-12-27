@@ -113,7 +113,7 @@ class ScreenTest {
         rule.onNodeWithText(t(R.string.patch_list)).performClick(); shot("${prefix}6_patch")
         rule.onNodeWithText(t(R.string.tab_playbacks)).performClick(); shot("${prefix}7_playbacks")
         rule.onNodeWithContentDescription(t(R.string.playback_start, 2)).performClick()
-        assertTrue("cs/playback/2/execute" in demo.log)
+        assertEquals(listOf("cs/playback/2/activate", "cs/playback/2/execute"), demo.log.takeLast(2))
         rule.onNodeWithText(t(R.string.tab_cues)).performClick()
         rule.onNodeWithText("GO").performClick()
         assertTrue("cs/playback/go" in demo.log)
@@ -219,7 +219,8 @@ class ScreenTest {
         playback(3).performSemanticsAction(SemanticsActions.SetProgress) { it(.7f) }
         assertEquals(listOf("cs/playback/3/level/0.70"), demo.log)
         rule.onNodeWithContentDescription(t(R.string.playback_start, 3)).performClick()
-        assertEquals("cs/playback/3/execute", demo.log.last())
+        // Helligkeit und Parameter sind am Pult zwei getrennte Befehle
+        assertEquals(listOf("cs/playback/3/activate", "cs/playback/3/execute"), demo.log.drop(1))
         assertEquals(1, sentLevels.size)
     }
 

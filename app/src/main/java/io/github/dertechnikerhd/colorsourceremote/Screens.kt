@@ -340,7 +340,10 @@ fun PlaybacksScreen(state: RemoteState, actions: RemoteActions) = Column(Modifie
     ) {
         // Seite im Schlüssel: Ein gehaltener Pegel darf nicht auf die nächste Seite mitwandern
         items(used, key = { "${state.playbackPage}/${it.number}" }) { p ->
-            PlaybackRow(p, { actions.slide("playback/${p.number}", playbackLevel(p.number, it)) }) { actions.send("cs/playback/${p.number}/execute") }
+            PlaybackRow(p, { actions.slide("playback/${p.number}", playbackLevel(p.number, it)) }) {
+                actions.send("cs/playback/${p.number}/activate")   // nur die Helligkeit
+                actions.send("cs/playback/${p.number}/execute")    // nur Farbe, Position und der Rest
+            }
         }
     }
 }
