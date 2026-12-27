@@ -7,6 +7,7 @@ Android-App (Kotlin, Jetpack Compose) zur Steuerung der ETC ColorSource AV. Schw
 - `RemoteViewModel.kt` Abfragen (Status 300 ms, Ansicht 150 ms, offline 3 s) und Befehle. `slide()` überspringt veraltete Reglerwerte. Ohne Verbindung werden Befehle verworfen, damit kein GO verspätet losgeht.
 - `ConnectionService.kt` hält die App minimiert am Leben (Hinweis mit „Trennen“). Im Hintergrund nur Status alle 2 s; nach 10 min ohne Antwort oder beim Wegwischen Schluss. Der Dienst muss starten, solange die App sichtbar ist.
 - `Wheels.kt` Pan/Tilt-Räder. Breit: `AimScreen` mit einem Rad je Rand, die Navigation ist so lange weg (`aiming` in `App.kt`). Schritte je Umdrehung in `Speed`, noch nicht am echten Pult abgestimmt. Beide Achsen werden abwechselnd gesendet, sonst hungert Tilt aus.
+- Bühnenplan: Die Plätze stehen in `cs/get/patch` unter `topo` (128 Felder, 8 Zeilen zu 16 Spalten, Kanal ab 0, -1 ist leer), nicht als `x`/`y` am Gerät. `x`/`y` ist nur Rückfall. Fehlt beides, ordnet `cells()` der Reihe nach. Noch nicht an echter Konsole erprobt.
 - `Fixture.moves` ist geraten (ab 7 DMX-Kanälen), die Konsole meldet Pan/Tilt nicht.
 - Texte stehen nur in `res/values` (Englisch, Standard) und `res/values-de`, nie im Code. Neue Texte immer in beiden. Ausnahme: Demo-Inhalte in `DemoConsole.kt`.
 - `DemoConsole.kt` nachgestellte Konsole, für Demo-Modus und Tests.

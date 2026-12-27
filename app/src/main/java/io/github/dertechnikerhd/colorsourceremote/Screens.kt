@@ -11,6 +11,7 @@ import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellati
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.horizontalDrag
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -53,6 +54,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.max
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -293,21 +295,37 @@ fun StageScreen(state: RemoteState, actions: RemoteActions, wide: Boolean, regle
 @Composable
 fun StagePlan(state: RemoteState, actions: RemoteActions, modifier: Modifier) {
     val channels = remember(state.channels) { state.channels.associateBy { it.number } }
+    // Ein Kreis je Kanal. Kennt die Konsole Plätze, bleiben Kanäle ohne Platz weg.
+    val placed = remember(state.patch) { state.patch.distinctBy { it.channel }.let { all -> if (all.any { it.cell != null }) all.filter { it.cell != null } else all } }
+    val cells = placed.mapNotNull { it.cell }
     BoxWithConstraints(modifier.padding(8.dp)) {
         val icon = if (maxWidth < 440.dp) 42.dp else 56.dp
-        state.patch.forEach { f ->
+        // Leere Ränder des Rasters weglassen. Passt es dann noch nicht, lässt sich der Plan schieben.
+        val top = cells.minOfOrNull { it.row } ?: 0
+        val left = cells.minOfOrNull { it.column } ?: 0
+        val rows = cells.maxOfOrNull { it.row - top + 1 } ?: 1
+        val columns = cells.maxOfOrNull { it.column - left + 1 } ?: 1
+        val width = max(maxWidth, (icon + 2.dp) * columns)
+        val height = max(maxHeight, (icon + 2.dp) * rows)
+        Box(Modifier.fillMaxSize().horizontalScroll(rememberScrollState()).verticalScroll(rememberScrollState())) {
+        Box(Modifier.size(width, height)) {
+        placed.forEach { f ->
             val ch = channels[f.channel] ?: return@forEach
+            val x = f.cell?.let { width / columns * (it.column - left + .5f) - icon / 2 } ?: ((width - icon) * f.x)
+            val y = f.cell?.let { height / rows * (it.row - top + .5f) - icon / 2 } ?: ((height - icon) * f.y)
             val bg = lerp(Pult.Surface, ch.light, ch.level / 100f)
             val info = channelInfo(ch)
             Box(
                 Modifier
-                    .offset((maxWidth - icon) * f.x, (maxHeight - icon) * f.y)
+                    .offset(x, y)
                     .size(icon).clip(CircleShape).background(bg)
                     .border(if (ch.selected) 4.dp else 1.5.dp, if (ch.selected) Pult.Amber else Pult.LineStrong, CircleShape)
                     .clickable { toggle(state, actions, ch) }
                     .semantics(mergeDescendants = true) { contentDescription = info },
                 Alignment.Center,
             ) { Text("${ch.number}", style = MaterialTheme.typography.titleMedium, color = textOn(bg)) }
+        }
+        }
         }
     }
 }
