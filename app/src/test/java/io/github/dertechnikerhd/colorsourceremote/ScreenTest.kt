@@ -163,6 +163,16 @@ class ScreenTest {
         rule.onNodeWithText(t(R.string.speed_fine)).assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, t(R.string.on)))
     }
 
+    @Test fun `Auswahl aufheben laesst das Licht an`() {
+        demo.handle("cs/chan/select/4"); demo.handle("cs/chan/at/80"); refresh()
+        val before = state.value.channels.map { it.level }
+        rule.setContent { RemoteTheme { RemoteApp(state.value, actions) } }
+        rule.onNodeWithText(t(R.string.clear_selection)).performClick()
+        assertEquals("cs/key/clearselection", demo.log.last())
+        assertTrue(state.value.selected.isEmpty())
+        assertEquals(before, state.value.channels.map { it.level })
+    }
+
     @Test @Config(qualifiers = "de-w340dp-h640dp-xhdpi", fontScale = 1.3f) fun klein() {
         refresh()
         demo.handle("cs/chan/select/4"); refresh()

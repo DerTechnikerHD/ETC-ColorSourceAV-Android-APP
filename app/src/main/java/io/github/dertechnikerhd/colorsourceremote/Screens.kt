@@ -181,7 +181,7 @@ private fun Controls(state: RemoteState, actions: RemoteActions, regler: Regler,
             if (selected.isEmpty()) {
                 val all = state.patch.map { it.channel }.ifEmpty { state.channels.map { it.number } }
                 Key(stringResource(R.string.select_all), { actions.send("cs/chan/select/${all.min()}"); actions.send("cs/chan/thru/${all.max()}") }, enabled = all.isNotEmpty())
-            } else Key(stringResource(R.string.clear_selection), { actions.send("cs/key/clearchannels") })
+            } else Key(stringResource(R.string.clear_selection), { actions.send("cs/key/clearselection") })
         }
         if (selected.isEmpty()) return@Column
 
@@ -333,7 +333,7 @@ fun PlaybacksScreen(state: RemoteState, actions: RemoteActions) = Column(Modifie
     ) { items(used, key = { it.number }) { PlaybackRow(it) { actions.send("cs/playback/${it.number}/execute") } } }
 }
 
-/** Die Zeile füllt sich wie der Fader am Pult. Nur Anzeige: Die Konsole nimmt per Netz keinen Faderwert an. */
+/** Die Zeile füllt sich wie der Fader am Pult. Nur Anzeige. */
 @Composable
 private fun PlaybackRow(p: Playback, onGo: () -> Unit) {
     val level = p.level / 255f

@@ -33,7 +33,8 @@ class DemoConsole {
             "get" -> return data(p.getOrNull(2))
             "chan" -> channelCommand(p[2], p[3].toInt())
             "key" -> when (p[2]) {
-                "clearchannels" -> channels.forEach { it.selected = false }
+                "clearselection" -> channels.forEach { it.selected = false }
+                "clearchannels" -> channels.forEach { it.level = 0 }   // wie am Pult: Licht aus
                 in flags -> flags[p[2]] = !flags.getValue(p[2])
             }
             "color" -> {

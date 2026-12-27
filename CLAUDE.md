@@ -12,5 +12,5 @@ Android-App (Kotlin, Jetpack Compose) zur Steuerung der ETC ColorSource AV. Schw
 - `DemoConsole.kt` nachgestellte Konsole, für Demo-Modus und Tests.
 - `App.kt`, `Screens.kt`, `Theme.kt` Oberfläche. Ab 600 dp Breite Navigation links und Regler rechts.
 
-Playback-Fader sind nur Anzeige, die Konsole nimmt per HTTP keinen Wert an.
+Playback-Fader sind nur Anzeige. Laut [ETC-Befehlsliste](https://www.etcconnect.com/webdocs/Controls/ColorSourceAV_onlinehelp/en/Content/CommandsOSC.html) ließen sie sich mit `cs/playback/N/level/0.0–1.0` setzen, das ist noch nicht eingebaut. `clearselection` hebt die Auswahl auf, `clearchannels` macht das Licht aus.
 Bauen und Testen: siehe `README.md`. Java 17 liegt unter `~/.local/share/jdk-17` (`JAVA_HOME` setzen).
